@@ -3,6 +3,7 @@ import { StatusBar } from 'react-native';
 import BootSplash from 'react-native-bootsplash';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { FavoritesProvider } from './src/context/FavoritesContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/rootNavigation';
 import { ThemeProvider, useNavigationTheme, useTheme } from './src/theme';
@@ -33,7 +34,9 @@ function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <AppContent />
+          <FavoritesProvider>
+            <AppContent />
+          </FavoritesProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

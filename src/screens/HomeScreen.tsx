@@ -14,6 +14,7 @@ import {
 } from '../api/categories';
 import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
+import { ReferralBanner } from '../components/ReferralBanner';
 import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
@@ -128,16 +129,22 @@ export function HomeScreen() {
         </Text>
         <View style={styles.popularCardList}>
           {POPULAR_QUOTES.map((quote, index) => (
-            <PopularQuoteCard
-              key={quote.id}
-              quote={quote}
-              backgroundColor={
-                theme.components.homePopularQuote.cardBackgrounds[
-                  index %
-                    theme.components.homePopularQuote.cardBackgrounds.length
-                ]
-              }
-            />
+            <View key={quote.id} style={styles.popularCardItem}>
+              {index > 0 && index % 6 === 0 ? (
+                <ReferralBanner
+                  variantIndex={Math.floor(index / 6) - 1}
+                />
+              ) : null}
+              <PopularQuoteCard
+                quote={quote}
+                backgroundColor={
+                  theme.components.homePopularQuote.cardBackgrounds[
+                    index %
+                      theme.components.homePopularQuote.cardBackgrounds.length
+                  ]
+                }
+              />
+            </View>
           ))}
         </View>
       </View>
@@ -217,6 +224,9 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     popularCardList: {
       paddingHorizontal: categories.sectionHorizontalPadding,
+      gap: popular.cardGap,
+    },
+    popularCardItem: {
       gap: popular.cardGap,
     },
   }));

@@ -1,15 +1,23 @@
+import { CameraRoll } from '@react-native-camera-roll/camera-roll';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { useNavigation } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
-import { useMemo, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Share from 'react-native-share';
+import { captureRef } from 'react-native-view-shot';
 import type { QuotePost } from '../api/posts';
+import { useFavorites } from '../context/FavoritesContext';
 import type { RootStackParamList } from '../navigation/types';
+import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
+import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
 import {
   QuoteCopyIcon,
   QuoteDownloadIcon,
   QuoteEditIcon,
+  QuoteHeartFilledIcon,
   QuoteHeartIcon,
   QuoteShareIcon,
 } from './icons';
@@ -24,6 +32,7 @@ type ActionItem = {
   count: number;
   accessibilityLabel: string;
   icon: ReactNode;
+  onPress?: () => void;
 };
 
 type RootNavigation = StackNavigationProp<RootStackParamList>;
@@ -35,6 +44,87 @@ export function PopularQuoteCard({
   const navigation = useNavigation<RootNavigation>();
   const { theme } = useTheme();
   const layout = theme.components.homePopularQuote;
+  const { isFavorite, toggleFavorite, copyCounts, incrementCopyCount, downloadCounts, incrementDownloadCount, shareCounts, incrementShareCount } = useFavorites();
+  const liked = isFavorite(quote.id);
+
+  const contentRef = useRef<View>(null);
+  const [isCapturing, setIsCapturing] = useState(false);
+
+  const onLikePress = useCallback(() => {
+    toggleFavorite(quote.id);
+  }, [quote.id, toggleFavorite]);
+
+  const captureContent = useCallback(
+    async (options: Parameters<typeof captureRef>[1]) => {
+      if (!contentRef.current) return null;
+      setIsCapturing(true);
+      // Let the rounded-corner style commit before the screenshot is taken.
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      try {
+        return await captureRef(contentRef, options);
+      } finally {
+        setIsCapturing(false);
+      }
+    },
+    [],
+  );
+
+  const onCopyPress = useCallback(async () => {
+    try {
+      const base64 = await captureContent({
+        format: 'png',
+        quality: 1,
+        result: 'base64',
+      });
+      if (!base64) return;
+      if (Platform.OS === 'android') {
+        await NativeModules.ImageClipboard.copyBase64Image(base64);
+      } else {
+        Clipboard.setImage(base64);
+      }
+      incrementCopyCount(quote.id);
+      showToast(strings.actions.copied);
+    } catch {
+      showToast(strings.actions.copyFailed);
+    }
+  }, [quote.id, incrementCopyCount, captureContent]);
+
+  const onDownloadPress = useCallback(async () => {
+    try {
+      const uri = await captureContent({
+        format: 'png',
+        quality: 1,
+        result: 'tmpfile',
+      });
+      if (!uri) return;
+      await CameraRoll.saveAsset(uri, { type: 'photo' });
+      incrementDownloadCount(quote.id);
+      showToast(strings.actions.downloaded);
+    } catch {
+      showToast(strings.actions.downloadFailed);
+    }
+  }, [quote.id, incrementDownloadCount, captureContent]);
+
+  const onSharePress = useCallback(async () => {
+    try {
+      const uri = await captureContent({
+        format: 'png',
+        quality: 1,
+        result: 'tmpfile',
+      });
+      if (!uri) return;
+      await Share.open({
+        url: Platform.OS === 'android' ? `file://${uri}` : uri,
+        type: 'image/png',
+      });
+      incrementShareCount(quote.id);
+      showToast(strings.actions.shared);
+    } catch (e: any) {
+      if (e?.message?.includes?.('User did not share')) return;
+      showToast(strings.actions.shareFailed);
+    }
+  }, [quote.id, incrementShareCount, captureContent]);
+
   const cardBg =
     backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
   const styles = useMemo(
@@ -54,18 +144,21 @@ export function PopularQuoteCard({
   const actions: ActionItem[] = [
     {
       key: 'favorite',
-      count: quote.favoriteCount,
-      accessibilityLabel: 'Favorite',
-      icon: (
+      count: liked ? quote.favoriteCount + 1 : quote.favoriteCount,
+      accessibilityLabel: liked ? 'Unlike' : 'Like',
+      icon: liked ? (
+        <QuoteHeartFilledIcon size={layout.actionIconSize} />
+      ) : (
         <QuoteHeartIcon
           color={layout.actionCountColor}
           size={layout.actionIconSize}
         />
       ),
+      onPress: onLikePress,
     },
     {
       key: 'copy',
-      count: quote.copyCount,
+      count: quote.copyCount + (copyCounts[quote.id] ?? 0),
       accessibilityLabel: 'Copy',
       icon: (
         <QuoteCopyIcon
@@ -73,10 +166,11 @@ export function PopularQuoteCard({
           size={layout.actionIconSize}
         />
       ),
+      onPress: onCopyPress,
     },
     {
       key: 'download',
-      count: quote.downloadCount,
+      count: quote.downloadCount + (downloadCounts[quote.id] ?? 0),
       accessibilityLabel: 'Download',
       icon: (
         <QuoteDownloadIcon
@@ -84,10 +178,11 @@ export function PopularQuoteCard({
           size={layout.actionIconSize}
         />
       ),
+      onPress: onDownloadPress,
     },
     {
       key: 'share',
-      count: quote.shareCount,
+      count: quote.shareCount + (shareCounts[quote.id] ?? 0),
       accessibilityLabel: 'Share',
       icon: (
         <QuoteShareIcon
@@ -95,13 +190,22 @@ export function PopularQuoteCard({
           size={layout.actionIconSize}
         />
       ),
+      onPress: onSharePress,
     },
   ];
 
   return (
     <View style={styles.card}>
-      <View pointerEvents="none" style={styles.decorLarge} />
-      <View pointerEvents="none" style={styles.decorSmall} />
+      <View
+        ref={contentRef}
+        style={[styles.captureArea, isCapturing && styles.captureAreaRounded]}
+        collapsable={false}>
+        <View pointerEvents="none" style={styles.decorLarge} />
+        <View pointerEvents="none" style={styles.decorSmall} />
+        <View style={styles.content}>
+          <Text style={styles.quoteText}>{quoteText}</Text>
+        </View>
+      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit quote"
@@ -114,9 +218,6 @@ export function PopularQuoteCard({
         ]}>
         <QuoteEditIcon size={layout.editButtonSize} />
       </Pressable>
-      <View style={styles.content}>
-        <Text style={styles.quoteText}>{quoteText}</Text>
-      </View>
       <View style={styles.actionBar}>
         <View pointerEvents="none" style={styles.actionBarTopBorder} />
         {actions.map(action => (
@@ -124,6 +225,7 @@ export function PopularQuoteCard({
             key={action.key}
             accessibilityRole="button"
             accessibilityLabel={`${action.accessibilityLabel}, ${action.count}`}
+            onPress={action.onPress}
             style={({ pressed }) => [
               styles.actionItem,
               pressed && styles.actionItemPressed,
@@ -151,6 +253,23 @@ function createCardStyles(
       backgroundColor: cardBackground,
       overflow: 'hidden',
       position: 'relative',
+    },
+    captureArea: {
+      flex: 1,
+      backgroundColor: cardBackground,
+      overflow: 'hidden',
+      borderTopLeftRadius: layout.cardRadius,
+      borderTopRightRadius: layout.cardRadius,
+    },
+    /**
+     * Applied only for the instant captureRef screenshots the view (copy/
+     * download/share), so the exported image has fully rounded corners
+     * without the bottom-right decor dot clipping into a corner-radius
+     * wedge during normal on-screen rendering.
+     */
+    captureAreaRounded: {
+      borderBottomLeftRadius: layout.cardRadius,
+      borderBottomRightRadius: layout.cardRadius,
     },
     decorLarge: {
       position: 'absolute',

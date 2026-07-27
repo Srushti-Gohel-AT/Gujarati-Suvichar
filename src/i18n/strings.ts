@@ -36,12 +36,22 @@ export const strings = {
     },
     likedQuotes: {
       title: 'મનપસંદ સુવિચાર',
-      subtitle: 'Your liked quotes will appear here',
+      subtitle: 'તમારા મનપસંદ સુવિચાર અહીં દેખાશે',
     },
   },
   navigation: {
     likedQuotesTitle: 'મનપસંદ સુવિચાર',
     quoteCardEditTitle: 'Quote Card Edit',
+  },
+  actions: {
+    copied: 'ક્લિપબોર્ડ પર કૉપી થયું',
+    copyFailed: 'કૉપી થઈ શકી નહીં',
+    downloaded: 'ફોટો ગેલેરીમાં સેવ થયો',
+    downloadFailed: 'ડાઉનલોડ થઈ શકી નહીં',
+    shared: 'શેર થયું',
+    shareFailed: 'શેર થઈ શકી નહીં',
+    liked: 'મનપસંદમાં ઉમેરાયું',
+    unliked: 'મનપસંદમાંથી દૂર કર્યું',
   },
   settings: {
     darkTheme: 'ડાર્ક થીમ',
