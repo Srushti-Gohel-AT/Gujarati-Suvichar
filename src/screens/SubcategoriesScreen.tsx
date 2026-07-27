@@ -1,12 +1,8 @@
 import type { StackScreenProps } from '@react-navigation/stack';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { fetchCategories, type Subcategory } from '../api/categories';
+import { CategoryGridSkeleton } from '../components/CategoryGridSkeleton';
 import {
   CategoryImageGrid,
   type CategoryGridItem,
@@ -60,11 +56,7 @@ export function SubcategoriesScreen({ route }: Props) {
   }, []);
 
   if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={theme.colors.primary} />
-      </View>
-    );
+    return <CategoryGridSkeleton />;
   }
 
   if (error) {

@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { fetchCategories, type Category } from '../api/categories';
+import { CategoryGridSkeleton } from '../components/CategoryGridSkeleton';
 import {
   CategoryImageGrid,
   type CategoryGridItem,
@@ -65,11 +61,7 @@ export function CategoriesScreen() {
   }, []);
 
   if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={theme.colors.primary} />
-      </View>
-    );
+    return <CategoryGridSkeleton showSearchBar />;
   }
 
   if (error) {

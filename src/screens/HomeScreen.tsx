@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -13,6 +12,7 @@ import {
   getHomeCategories,
   type Category,
 } from '../api/categories';
+import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
 import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
@@ -93,9 +93,7 @@ export function HomeScreen() {
         </Text>
 
         {categoriesLoading ? (
-          <View style={styles.stateRow}>
-            <ActivityIndicator color={theme.colors.primary} />
-          </View>
+          <HomeCategoriesSkeleton />
         ) : categoriesError ? (
           <Pressable
             accessibilityRole="button"
