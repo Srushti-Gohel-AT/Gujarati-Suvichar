@@ -1,14 +1,19 @@
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { useNavigation } from '@react-navigation/native';
-import type { StackNavigationProp } from '@react-navigation/stack';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { NativeModules, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  NativeModules,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Share from 'react-native-share';
 import { captureRef } from 'react-native-view-shot';
 import type { QuotePost } from '../api/posts';
 import { useFavorites } from '../context/FavoritesContext';
-import type { RootStackParamList } from '../navigation/types';
+import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
 import { showToast } from '../utils/showToast';
@@ -35,20 +40,29 @@ type ActionItem = {
   onPress?: () => void;
 };
 
-type RootNavigation = StackNavigationProp<RootStackParamList>;
-
 export function PopularQuoteCard({
   quote,
   backgroundColor,
 }: PopularQuoteCardProps) {
-  const navigation = useNavigation<RootNavigation>();
   const { theme } = useTheme();
   const layout = theme.components.homePopularQuote;
-  const { isFavorite, toggleFavorite, copyCounts, incrementCopyCount, downloadCounts, incrementDownloadCount, shareCounts, incrementShareCount } = useFavorites();
+  const {
+    isFavorite,
+    toggleFavorite,
+    copyCounts,
+    incrementCopyCount,
+    downloadCounts,
+    incrementDownloadCount,
+    shareCounts,
+    incrementShareCount,
+  } = useFavorites();
   const liked = isFavorite(quote.id);
 
   const contentRef = useRef<View>(null);
   const [isCapturing, setIsCapturing] = useState(false);
+
+  const cardBg =
+    backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
 
   const onLikePress = useCallback(() => {
     toggleFavorite(quote.id);
@@ -58,7 +72,6 @@ export function PopularQuoteCard({
     async (options: Parameters<typeof captureRef>[1]) => {
       if (!contentRef.current) return null;
       setIsCapturing(true);
-      // Let the rounded-corner style commit before the screenshot is taken.
       await new Promise(resolve => requestAnimationFrame(resolve));
       try {
         return await captureRef(contentRef, options);
@@ -125,8 +138,6 @@ export function PopularQuoteCard({
     }
   }, [quote.id, incrementShareCount, captureContent]);
 
-  const cardBg =
-    backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
   const styles = useMemo(
     () => createCardStyles(theme, cardBg),
     [theme, cardBg],
@@ -210,7 +221,10 @@ export function PopularQuoteCard({
         accessibilityRole="button"
         accessibilityLabel="Edit quote"
         onPress={() =>
-          navigation.navigate('QuoteCardEdit', { quoteId: quote.id })
+          navigateToRootScreen('QuoteCardEdit', {
+            quoteId: quote.id,
+            backgroundColor: cardBg,
+          })
         }
         style={({ pressed }) => [
           styles.editButton,
@@ -261,12 +275,6 @@ function createCardStyles(
       borderTopLeftRadius: layout.cardRadius,
       borderTopRightRadius: layout.cardRadius,
     },
-    /**
-     * Applied only for the instant captureRef screenshots the view (copy/
-     * download/share), so the exported image has fully rounded corners
-     * without the bottom-right decor dot clipping into a corner-radius
-     * wedge during normal on-screen rendering.
-     */
     captureAreaRounded: {
       borderBottomLeftRadius: layout.cardRadius,
       borderBottomRightRadius: layout.cardRadius,

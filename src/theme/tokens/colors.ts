@@ -121,7 +121,6 @@ const darkTabBar: TabBarColors = {
 
 export const lightColors: SemanticColors = {
   primary: '#1A67FF',
-  background: '#F5F5F5',
   surface: '#FFFFFF',
   textPrimary: '#1A1A1A',
   textSecondary: '#666666',
@@ -167,7 +166,6 @@ export const lightColors: SemanticColors = {
 
 export const darkColors: SemanticColors = {
   primary: '#1A67FF',
-  background: '#121212',
   surface: '#1E1E1E',
   textPrimary: '#FFFFFF',
   textSecondary: '#B0B0B0',
