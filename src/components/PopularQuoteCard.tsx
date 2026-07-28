@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useMemo, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { memo, useMemo, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { QuotePost } from '../api/posts';
 import type { RootStackParamList } from '../navigation/types';
 import { createThemedStyles, useTheme } from '../theme';
@@ -28,7 +28,7 @@ type ActionItem = {
 
 type RootNavigation = NativeStackNavigationProp<RootStackParamList>;
 
-export function PopularQuoteCard({
+export const PopularQuoteCard = memo(function PopularQuoteCard({
   quote,
   backgroundColor,
 }: PopularQuoteCardProps) {
@@ -99,7 +99,10 @@ export function PopularQuoteCard({
   ];
 
   return (
-    <View style={styles.card}>
+    <View
+      style={styles.card}
+      // Composite card once on the GPU so Android scroll stays smoother.
+      renderToHardwareTextureAndroid={Platform.OS === 'android'}>
       <View pointerEvents="none" style={styles.decorLarge} />
       <View pointerEvents="none" style={styles.decorSmall} />
       <Pressable
@@ -135,7 +138,7 @@ export function PopularQuoteCard({
       </View>
     </View>
   );
-}
+});
 
 function createCardStyles(
   theme: ReturnType<typeof useTheme>['theme'],

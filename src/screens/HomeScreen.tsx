@@ -7,12 +7,14 @@ import {
   ScrollView,
   Text,
   View,
+  type ListRenderItemInfo,
 } from 'react-native';
 import {
   fetchCategories,
   getHomeCategories,
   type Category,
 } from '../api/categories';
+import type { QuotePost } from '../api/posts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
 import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
@@ -21,6 +23,9 @@ import { createThemedStyles, useTheme } from '../theme';
 export function HomeScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
+  const popular = theme.components.homePopularQuote;
+  const cardBackgrounds = popular.cardBackgrounds;
+  const itemStride = popular.cardHeight + popular.cardGap;
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -44,97 +49,126 @@ export function HomeScreen() {
     void loadCategories();
   }, [loadCategories]);
 
-  const renderCategory = useCallback(
-    ({ item }: { item: Category }) => {
-      const imageUrl = item.image?.imageUrl;
-      if (!imageUrl) {
-        return null;
-      }
+  const keyExtractor = useCallback((item: QuotePost) => item.id, []);
 
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={item.categoryName}
-          style={({ pressed }) => [
-            styles.categoryItem,
-            pressed && styles.categoryItemPressed,
-          ]}>
-          <Image
-            source={{ uri: imageUrl }}
-            style={styles.categoryImage}
-            resizeMode="cover"
-          />
-          <Text style={styles.categoryLabel} numberOfLines={2}>
-            {item.categoryName}
-          </Text>
-        </Pressable>
-      );
-    },
-    [styles],
+  const getItemLayout = useCallback(
+    (_: ArrayLike<QuotePost> | null | undefined, index: number) => ({
+      length: itemStride,
+      offset: itemStride * index,
+      index,
+    }),
+    [itemStride],
   );
 
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}>
-      <View style={styles.categoriesSection}>
-        <Text style={styles.sectionTitle}>
-          {strings.screens.home.categoriesTitle}
-        </Text>
+  const renderItem = useCallback(
+    ({ item, index }: ListRenderItemInfo<QuotePost>) => (
+      <View style={styles.popularCardWrap}>
+        <PopularQuoteCard
+          quote={item}
+          backgroundColor={cardBackgrounds[index % cardBackgrounds.length]}
+        />
+      </View>
+    ),
+    [cardBackgrounds, styles],
+  );
 
-        {categoriesLoading ? (
-          <View style={styles.stateRow}>
-            <ActivityIndicator color={theme.colors.primary} />
-          </View>
-        ) : categoriesError ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void loadCategories()}
-            style={styles.stateRow}>
-            <Text style={styles.stateText}>{categoriesError}</Text>
-          </Pressable>
-        ) : categories.length === 0 ? (
-          <View style={styles.stateRow}>
-            <Text style={styles.stateText}>
-              {strings.screens.home.categoriesEmpty}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.listContainer}>
-            <FlatList
-              data={categories}
-              keyExtractor={item => String(item.id)}
-              renderItem={renderCategory}
+  const listHeader = useMemo(
+    () => (
+      <View>
+        <View style={styles.categoriesSection}>
+          <Text style={styles.sectionTitle}>
+            {strings.screens.home.categoriesTitle}
+          </Text>
+
+          {categoriesLoading ? (
+            <View style={styles.stateRow}>
+              <ActivityIndicator color={theme.colors.primary} />
+            </View>
+          ) : categoriesError ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void loadCategories()}
+              style={styles.stateRow}>
+              <Text style={styles.stateText}>{categoriesError}</Text>
+            </Pressable>
+          ) : categories.length === 0 ? (
+            <View style={styles.stateRow}>
+              <Text style={styles.stateText}>
+                {strings.screens.home.categoriesEmpty}
+              </Text>
+            </View>
+          ) : (
+            <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              style={styles.listContainer}
               contentContainerStyle={styles.listContent}
               nestedScrollEnabled
-            />
-          </View>
-        )}
-      </View>
+              directionalLockEnabled>
+              {categories.map(item => {
+                const imageUrl = item.image?.imageUrl;
+                if (!imageUrl) {
+                  return null;
+                }
 
-      <View style={styles.popularSection}>
+                return (
+                  <Pressable
+                    key={String(item.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.categoryName}
+                    style={({ pressed }) => [
+                      styles.categoryItem,
+                      pressed && styles.categoryItemPressed,
+                    ]}>
+                    <Image
+                      source={{ uri: imageUrl }}
+                      style={styles.categoryImage}
+                      resizeMode="cover"
+                    />
+                    <Text style={styles.categoryLabel} numberOfLines={2}>
+                      {item.categoryName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+
         <Text style={styles.popularSectionTitle}>
           {strings.screens.home.popularTitle}
         </Text>
-        <View style={styles.popularCardList}>
-          {POPULAR_QUOTES.map((quote, index) => (
-            <PopularQuoteCard
-              key={quote.id}
-              quote={quote}
-              backgroundColor={
-                theme.components.homePopularQuote.cardBackgrounds[
-                  index %
-                    theme.components.homePopularQuote.cardBackgrounds.length
-                ]
-              }
-            />
-          ))}
-        </View>
       </View>
-    </ScrollView>
+    ),
+    [
+      categories,
+      categoriesError,
+      categoriesLoading,
+      loadCategories,
+      styles,
+      theme.colors.primary,
+    ],
+  );
+
+  return (
+    <FlatList
+      style={styles.container}
+      data={POPULAR_QUOTES}
+      keyExtractor={keyExtractor}
+      renderItem={renderItem}
+      ListHeaderComponent={listHeader}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      getItemLayout={getItemLayout}
+      // Small fixed list: keep rows mounted so Android doesn't recycle mid-fling.
+      initialNumToRender={POPULAR_QUOTES.length}
+      maxToRenderPerBatch={POPULAR_QUOTES.length}
+      windowSize={POPULAR_QUOTES.length + 2}
+      removeClippedSubviews={false}
+      nestedScrollEnabled
+      overScrollMode="never"
+      scrollEventThrottle={16}
+    />
   );
 }
 
@@ -199,18 +233,17 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       ...t.typography.bodySmall,
       color: t.colors.textSecondary,
     },
-    popularSection: {
-      paddingTop: popular.sectionTopPadding,
-    },
     popularSectionTitle: {
       ...t.typography.sectionTitle,
       color: t.colors.textPrimary,
       paddingHorizontal: categories.sectionHorizontalPadding,
+      marginTop: popular.sectionTopPadding,
       marginBottom: popular.titleToCardGap,
     },
-    popularCardList: {
+    popularCardWrap: {
+      height: popular.cardHeight + popular.cardGap,
       paddingHorizontal: categories.sectionHorizontalPadding,
-      gap: popular.cardGap,
+      paddingBottom: popular.cardGap,
     },
   }));
 }
