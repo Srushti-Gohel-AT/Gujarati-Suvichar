@@ -160,8 +160,8 @@ export const componentTokens = {
   },
   subcategoryHeader: {
     /** Figma frame 82 includes ~40 status + 42 bar */
-    barHeight: 50,
-    paddingVertical: 8,
+    barHeight: 60,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     gap: 16,
     borderWidth: 1,
