@@ -1,5 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BlurView } from '@react-native-community/blur';
 import { memo, useMemo, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { QuotePost } from '../api/posts';
@@ -27,6 +28,59 @@ type ActionItem = {
 };
 
 type RootNavigation = NativeStackNavigationProp<RootStackParamList>;
+
+/** Blend card color toward white — same look as a light frost tint, fully opaque. */
+function frostFromCardColor(hex: string, whiteAmount: number): string {
+  const raw = hex.replace('#', '');
+  if (raw.length !== 6) {
+    return hex;
+  }
+  const channel = (start: number) => parseInt(raw.slice(start, start + 2), 16);
+  const mix = (value: number) =>
+    Math.round(value + (255 - value) * whiteAmount);
+  return `rgb(${mix(channel(0))}, ${mix(channel(2))}, ${mix(channel(4))})`;
+}
+
+/**
+ * Action-bar frost without Android live blur:
+ * - iOS: ultraThinMaterial (not tab-bar xlight)
+ * - Android: opaque frosted mix of the card color (no BlurView → smooth scroll)
+ */
+function ActionBarBackground({
+  cardBackground,
+  tint,
+}: {
+  cardBackground: string;
+  tint: string;
+}) {
+  if (Platform.OS === 'ios') {
+    return (
+      <>
+        <BlurView
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          blurType="ultraThinMaterial"
+          blurAmount={12}
+          reducedTransparencyFallbackColor={tint}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: tint }]}
+        />
+      </>
+    );
+  }
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: frostFromCardColor(cardBackground, 0.14) },
+      ]}
+    />
+  );
+}
 
 export const PopularQuoteCard = memo(function PopularQuoteCard({
   quote,
@@ -121,6 +175,10 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
         <Text style={styles.quoteText}>{quoteText}</Text>
       </View>
       <View style={styles.actionBar}>
+        <ActionBarBackground
+          cardBackground={cardBg}
+          tint={layout.actionBarBackground}
+        />
         <View pointerEvents="none" style={styles.actionBarTopBorder} />
         {actions.map(action => (
           <Pressable
@@ -206,9 +264,10 @@ function createCardStyles(
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-around',
-      backgroundColor: layout.actionBarBackground,
+      backgroundColor: 'transparent',
       borderBottomLeftRadius: layout.cardRadius,
       borderBottomRightRadius: layout.cardRadius,
+      overflow: 'hidden',
       zIndex: 2,
       position: 'relative',
     },
@@ -219,6 +278,7 @@ function createCardStyles(
       right: 0,
       height: StyleSheet.hairlineWidth,
       backgroundColor: layout.actionBarTopBorder,
+      zIndex: 1,
     },
     actionItem: {
       width: layout.actionItemWidth,
@@ -227,6 +287,7 @@ function createCardStyles(
       alignItems: 'center',
       justifyContent: 'center',
       gap: layout.actionIconGap,
+      zIndex: 2,
     },
     actionItemPressed: {
       opacity: 0.7,
