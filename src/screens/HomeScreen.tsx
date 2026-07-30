@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -9,15 +8,13 @@ import {
   View,
   type ListRenderItemInfo,
 } from 'react-native';
-import {
-  fetchCategories,
-  getHomeCategories,
-  type Category,
-} from '../api/categories';
+import { getHomeCategories, type Category } from '../api/categories';
 import type { QuotePost } from '../api/posts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
+import { CATEGORIES } from '../data/categories';
 import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
+import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { createThemedStyles, useTheme } from '../theme';
 
 export function HomeScreen() {
@@ -27,27 +24,14 @@ export function HomeScreen() {
   const cardBackgrounds = popular.cardBackgrounds;
   const itemStride = popular.cardHeight + popular.cardGap;
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const categories = useMemo(() => getHomeCategories(CATEGORIES), []);
 
-  const loadCategories = useCallback(async () => {
-    setCategoriesLoading(true);
-    setCategoriesError(null);
-    try {
-      const data = await fetchCategories();
-      setCategories(getHomeCategories(data));
-    } catch {
-      setCategoriesError(strings.screens.home.categoriesError);
-      setCategories([]);
-    } finally {
-      setCategoriesLoading(false);
-    }
+  const openSubcategories = useCallback((category: Category) => {
+    navigateToRootScreen('Subcategories', {
+      categoryId: String(category.id),
+      categoryName: category.categoryName,
+    });
   }, []);
-
-  useEffect(() => {
-    void loadCategories();
-  }, [loadCategories]);
 
   const keyExtractor = useCallback((item: QuotePost) => item.id, []);
 
@@ -80,18 +64,7 @@ export function HomeScreen() {
             {strings.screens.home.categoriesTitle}
           </Text>
 
-          {categoriesLoading ? (
-            <View style={styles.stateRow}>
-              <ActivityIndicator color={theme.colors.primary} />
-            </View>
-          ) : categoriesError ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => void loadCategories()}
-              style={styles.stateRow}>
-              <Text style={styles.stateText}>{categoriesError}</Text>
-            </Pressable>
-          ) : categories.length === 0 ? (
+          {categories.length === 0 ? (
             <View style={styles.stateRow}>
               <Text style={styles.stateText}>
                 {strings.screens.home.categoriesEmpty}
@@ -106,8 +79,7 @@ export function HomeScreen() {
               nestedScrollEnabled
               directionalLockEnabled>
               {categories.map(item => {
-                const imageUrl = item.image?.imageUrl;
-                if (!imageUrl) {
+                if (!item.image) {
                   return null;
                 }
 
@@ -116,12 +88,13 @@ export function HomeScreen() {
                     key={String(item.id)}
                     accessibilityRole="button"
                     accessibilityLabel={item.categoryName}
+                    onPress={() => openSubcategories(item)}
                     style={({ pressed }) => [
                       styles.categoryItem,
                       pressed && styles.categoryItemPressed,
                     ]}>
                     <Image
-                      source={{ uri: imageUrl }}
+                      source={item.image}
                       style={styles.categoryImage}
                       resizeMode="cover"
                     />
@@ -140,14 +113,7 @@ export function HomeScreen() {
         </Text>
       </View>
     ),
-    [
-      categories,
-      categoriesError,
-      categoriesLoading,
-      loadCategories,
-      styles,
-      theme.colors.primary,
-    ],
+    [categories, openSubcategories, styles],
   );
 
   return (
