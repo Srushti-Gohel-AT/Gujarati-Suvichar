@@ -6,6 +6,10 @@ export type RootStackParamList = {
     categoryId: string;
     categoryName: string;
   };
+  CategoryQuotes: {
+    subcategoryId: string;
+    subcategoryName: string;
+  };
 };
 
 export type TabParamList = {

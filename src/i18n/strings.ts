@@ -30,6 +30,9 @@ export const strings = {
       loadError: 'ઉપશ્રેણીઓ લોડ થઈ શકી નહીં',
       empty: 'કોઈ ઉપશ્રેણી ઉપલબ્ધ નથી',
     },
+    categoryQuotes: {
+      empty: 'કોઈ સુવિચાર ઉપલબ્ધ નથી',
+    },
     posts: {
       title: 'પોસ્ટ ફીડ',
       subtitle: 'Browse posts',

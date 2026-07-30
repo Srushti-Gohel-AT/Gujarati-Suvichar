@@ -8,6 +8,7 @@ import { ChevronLeftIcon } from '../components/icons';
 import { strings } from '../i18n';
 import { LikedQuotesScreen } from '../screens/LikedQuotesScreen';
 import { MainScreen } from '../screens/MainScreen';
+import { CategoryQuotesScreen } from '../screens/CategoryQuotesScreen';
 import { QuoteCardEditScreen } from '../screens/QuoteCardEditScreen';
 import { SubcategoriesScreen } from '../screens/SubcategoriesScreen';
 import { useTheme } from '../theme';
@@ -74,6 +75,52 @@ export function RootNavigator() {
         component={SubcategoriesScreen}
         options={({ navigation, route }) => ({
           title: route.params.categoryName,
+          headerStyle: {
+            backgroundColor: headerBackground,
+            elevation: 0,
+            shadowOpacity: 0,
+            borderBottomWidth: subcategoryHeader.borderWidth,
+            borderBottomColor: headerBorder,
+            ...(Platform.OS === 'android'
+              ? { height: subcategoryHeader.barHeight + 24 }
+              : null),
+          },
+          headerTitleStyle: {
+            ...theme.typography.subcategoryHeaderTitle,
+            color: theme.colors.textPrimary,
+          },
+          headerTitleAlign: 'center',
+          headerLeftContainerStyle: {
+            paddingLeft: subcategoryHeader.paddingHorizontal,
+          },
+          headerRightContainerStyle: {
+            paddingRight: subcategoryHeader.paddingHorizontal,
+          },
+          headerLeft: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={8}
+              onPress={() => navigation.goBack()}
+              style={{
+                width: subcategoryHeader.backIconSize,
+                height: subcategoryHeader.backIconSize,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <ChevronLeftIcon
+                color={theme.colors.textPrimary}
+                size={subcategoryHeader.backIconSize}
+              />
+            </Pressable>
+          ),
+        })}
+      />
+      <Stack.Screen
+        name="CategoryQuotes"
+        component={CategoryQuotesScreen}
+        options={({ navigation, route }) => ({
+          title: route.params.subcategoryName,
           headerStyle: {
             backgroundColor: headerBackground,
             elevation: 0,

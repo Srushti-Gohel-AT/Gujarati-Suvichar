@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   FlatList,
   Image,
@@ -7,13 +7,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import {
-  fetchCategories,
-  getHomeCategories,
-  type Category,
-} from '../api/categories';
-import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
+import { getHomeCategories, type Category } from '../api/categories';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
+import { CATEGORIES } from '../data/categories';
 import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
@@ -23,27 +19,7 @@ export function HomeScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState<string | null>(null);
-
-  const loadCategories = useCallback(async () => {
-    setCategoriesLoading(true);
-    setCategoriesError(null);
-    try {
-      const data = await fetchCategories();
-      setCategories(getHomeCategories(data));
-    } catch {
-      setCategoriesError(strings.screens.home.categoriesError);
-      setCategories([]);
-    } finally {
-      setCategoriesLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCategories();
-  }, [loadCategories]);
+  const categories = useMemo(() => getHomeCategories(CATEGORIES), []);
 
   const openSubcategories = useCallback((category: Category) => {
     navigateToRootScreen('Subcategories', {
@@ -54,8 +30,7 @@ export function HomeScreen() {
 
   const renderCategory = useCallback(
     ({ item }: { item: Category }) => {
-      const imageUrl = item.image?.imageUrl;
-      if (!imageUrl) {
+      if (!item.image) {
         return null;
       }
 
@@ -69,7 +44,7 @@ export function HomeScreen() {
             pressed && styles.categoryItemPressed,
           ]}>
           <Image
-            source={{ uri: imageUrl }}
+            source={item.image}
             style={styles.categoryImage}
             resizeMode="cover"
           />
@@ -92,16 +67,7 @@ export function HomeScreen() {
           {strings.screens.home.categoriesTitle}
         </Text>
 
-        {categoriesLoading ? (
-          <HomeCategoriesSkeleton />
-        ) : categoriesError ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void loadCategories()}
-            style={styles.stateRow}>
-            <Text style={styles.stateText}>{categoriesError}</Text>
-          </Pressable>
-        ) : categories.length === 0 ? (
+        {categories.length === 0 ? (
           <View style={styles.stateRow}>
             <Text style={styles.stateText}>
               {strings.screens.home.categoriesEmpty}

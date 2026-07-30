@@ -1,17 +1,25 @@
 import { BlurView } from '@react-native-community/blur';
 import { useMemo } from 'react';
-import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  type ImageSourcePropType,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { createThemedStyles, useTheme } from '../theme';
 
 type CategoryGridCardProps = {
   title: string;
-  imageUrl?: string;
+  imageSource?: ImageSourcePropType;
   onPress?: () => void;
 };
 
 export function CategoryGridCard({
   title,
-  imageUrl,
+  imageSource,
   onPress,
 }: CategoryGridCardProps) {
   const { theme } = useTheme();
@@ -34,13 +42,10 @@ export function CategoryGridCard({
         },
         pressed && onPress ? styles.pressed : null,
       ]}>
-      {imageUrl ? (
+      {imageSource ? (
         <Image
-          source={{ uri: imageUrl }}
-          style={[
-            styles.image,
-            { borderRadius: categoryGrid.cardRadius },
-          ]}
+          source={imageSource}
+          style={styles.image}
           resizeMode="cover"
         />
       ) : (
@@ -113,10 +118,12 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
       opacity: 0.88,
     },
     image: {
-      ...absoluteFill,
+      width: '100%',
+      height: '100%',
     },
     fallback: {
-      ...absoluteFill,
+      width: '100%',
+      height: '100%',
       backgroundColor: t.components.categoryGrid.fallbackBackground,
     },
     overlay: {
@@ -143,11 +150,3 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
   }));
 }
-
-const absoluteFill = {
-  position: 'absolute' as const,
-  top: 0,
-  right: 0,
-  bottom: 0,
-  left: 0,
-};

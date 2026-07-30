@@ -1,6 +1,7 @@
 import { useCallback, useMemo, type ReactElement } from 'react';
 import {
   FlatList,
+  type ImageSourcePropType,
   type ListRenderItem,
   type StyleProp,
   View,
@@ -12,7 +13,7 @@ import { CategoryGridCard } from './CategoryGridCard';
 export type CategoryGridItem = {
   id: string;
   title: string;
-  imageUrl?: string;
+  imageSource?: ImageSourcePropType;
 };
 
 type CategoryImageGridProps = {
@@ -57,7 +58,7 @@ export function CategoryImageGrid({
         <View style={styles.cell}>
           <CategoryGridCard
             title={item.title}
-            imageUrl={item.imageUrl}
+            imageSource={item.imageSource}
             onPress={onItemPress ? () => onItemPress(item) : undefined}
           />
         </View>
