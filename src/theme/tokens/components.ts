@@ -38,7 +38,7 @@ export const componentTokens = {
     labelMarginTop: 8,
   },
   homePopularQuote: {
-    sectionTopPadding: 24,
+    sectionTopPadding: 32,
     sectionHorizontalPadding: 16,
     titleToCardGap: 12,
     cardGap: 16,
@@ -64,9 +64,12 @@ export const componentTokens = {
     /** Overhang past the right edge (Figma: left 283 on 328-wide card). */
     decorSmallRight: -21,
     actionBarHeight: 56,
-    /** Soft transparent overlay — no BlurView (xlight caused white glow on icons) */
+    /**
+     * Soft tint on iOS (over ultraThinMaterial). Android uses an opaque mix of
+     * the card color instead of BlurView so home scroll stays smooth.
+     */
     actionBarBackground: 'rgba(255, 255, 255, 0.1)',
-    actionBarTopBorder: 'rgba(255, 255, 255, 1)',
+    actionBarTopBorder: 'rgba(255, 255, 255, 0.55)',
     actionItemWidth: 42,
     actionItemHeight: 24,
     actionIconSize: 24,
@@ -84,7 +87,7 @@ export const componentTokens = {
     listHorizontalPadding: 12,
     listTopPadding: 20,
     rowGap: 24,
-    versionBottomMargin: 35,
+    versionBottomMargin: 10,
     toggleTrackWidth: 44,
     toggleTrackHeight: 24,
     toggleThumbSize: 20,

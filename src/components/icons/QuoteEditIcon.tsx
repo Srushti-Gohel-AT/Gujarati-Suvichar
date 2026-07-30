@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 type IconProps = {
@@ -20,55 +21,68 @@ function rim(θDeg: number) {
 
 /**
  * Figma quote-card edit control — 30×30 circle + pen.
- * Soft greyish rim at TL + BR (like dark tab bar), biased to sides not center.
+ * Single continuous TL/BR rims; gradient along each arc softens both tips
+ * without segment gaps (which looked dotted).
  */
 export function QuoteEditIcon({ size = 30 }: IconProps) {
-  // Left-biased TL arc (stay on left, don't reach top-center)
-  const tlStart = rim(160);
-  const tlEnd = rim(240);
-  // Right-biased BR arc (stay on right, don't reach bottom-center)
-  const brStart = rim(75);
-  const brEnd = rim(15);
+  const uid = useId().replace(/:/g, '');
+  const tlFadeId = `editTlFade-${uid}`;
+  const brFadeId = `editBrFade-${uid}`;
+
+  const tlStart = rim(155);
+  const tlEnd = rim(245);
+  const brStart = rim(80);
+  const brEnd = rim(10);
 
   return (
     <Svg width={size} height={size} viewBox="0 0 30 30" fill="none">
       <Defs>
-        {/* Longer soft fade — greyer, more blur at start/end */}
-        <LinearGradient id="editTlFade" x1="0" y1="0.2" x2="0.85" y2="0.9">
-          <Stop offset="0" stopColor="#B0B0B0" stopOpacity="0" />
-          <Stop offset="0.2" stopColor="#BEBEBE" stopOpacity="0.22" />
-          <Stop offset="0.42" stopColor="#C8C8C8" stopOpacity="0.52" />
-          <Stop offset="0.55" stopColor="#CACACA" stopOpacity="0.58" />
-          <Stop offset="0.7" stopColor="#BEBEBE" stopOpacity="0.28" />
-          <Stop offset="0.88" stopColor="#B0B0B0" stopOpacity="0.08" />
-          <Stop offset="1" stopColor="#A8A8A8" stopOpacity="0" />
+        {/* Along-arc fade: transparent tips, solid middle — one continuous stroke */}
+        <LinearGradient
+          id={tlFadeId}
+          x1={tlStart.x}
+          y1={tlStart.y}
+          x2={tlEnd.x}
+          y2={tlEnd.y}
+          gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor="#C8C8C8" stopOpacity="0" />
+          <Stop offset="0.18" stopColor="#C8C8C8" stopOpacity="0.2" />
+          <Stop offset="0.35" stopColor="#CECECE" stopOpacity="0.5" />
+          <Stop offset="0.5" stopColor="#D0D0D0" stopOpacity="0.58" />
+          <Stop offset="0.65" stopColor="#CECECE" stopOpacity="0.5" />
+          <Stop offset="0.82" stopColor="#C8C8C8" stopOpacity="0.2" />
+          <Stop offset="1" stopColor="#C8C8C8" stopOpacity="0" />
         </LinearGradient>
-        <LinearGradient id="editBrFade" x1="0.9" y1="0.85" x2="0.15" y2="0.2">
-          <Stop offset="0" stopColor="#A8A8A8" stopOpacity="0" />
-          <Stop offset="0.2" stopColor="#B8B8B8" stopOpacity="0.2" />
-          <Stop offset="0.42" stopColor="#C4C4C4" stopOpacity="0.48" />
-          <Stop offset="0.55" stopColor="#C6C6C6" stopOpacity="0.52" />
-          <Stop offset="0.7" stopColor="#B8B8B8" stopOpacity="0.25" />
-          <Stop offset="0.88" stopColor="#A8A8A8" stopOpacity="0.07" />
-          <Stop offset="1" stopColor="#A0A0A0" stopOpacity="0" />
+        <LinearGradient
+          id={brFadeId}
+          x1={brStart.x}
+          y1={brStart.y}
+          x2={brEnd.x}
+          y2={brEnd.y}
+          gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor="#C0C0C0" stopOpacity="0" />
+          <Stop offset="0.18" stopColor="#C4C4C4" stopOpacity="0.18" />
+          <Stop offset="0.35" stopColor="#CACACA" stopOpacity="0.45" />
+          <Stop offset="0.5" stopColor="#CECECE" stopOpacity="0.52" />
+          <Stop offset="0.65" stopColor="#CACACA" stopOpacity="0.45" />
+          <Stop offset="0.82" stopColor="#C4C4C4" stopOpacity="0.18" />
+          <Stop offset="1" stopColor="#C0C0C0" stopOpacity="0" />
         </LinearGradient>
       </Defs>
 
       <Circle cx={CX} cy={CY} r={15} fill="white" fillOpacity={0.15} />
 
-      {/* Top-left rim — left side, soft grey blur ends */}
       <Path
         d={`M ${tlStart.x} ${tlStart.y} A ${ARC_R} ${ARC_R} 0 0 1 ${tlEnd.x} ${tlEnd.y}`}
-        stroke="url(#editTlFade)"
+        stroke={`url(#${tlFadeId})`}
         strokeWidth={STROKE}
         fill="none"
         strokeLinecap="round"
       />
 
-      {/* Bottom-right rim — right side, soft grey blur ends */}
       <Path
         d={`M ${brStart.x} ${brStart.y} A ${ARC_R} ${ARC_R} 0 0 0 ${brEnd.x} ${brEnd.y}`}
-        stroke="url(#editBrFade)"
+        stroke={`url(#${brFadeId})`}
         strokeWidth={STROKE}
         fill="none"
         strokeLinecap="round"
