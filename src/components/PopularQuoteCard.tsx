@@ -1,5 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { StackNavigationProp } from '@react-navigation/stack';
 import { BlurView } from '@react-native-community/blur';
 import { memo, useMemo, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -27,7 +27,7 @@ type ActionItem = {
   icon: ReactNode;
 };
 
-type RootNavigation = NativeStackNavigationProp<RootStackParamList>;
+type RootNavigation = StackNavigationProp<RootStackParamList>;
 
 /** Blend card color toward white — same look as a light frost tint, fully opaque. */
 function frostFromCardColor(hex: string, whiteAmount: number): string {
