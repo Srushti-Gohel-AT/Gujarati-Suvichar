@@ -1,17 +1,23 @@
-import { useMemo, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BlurView } from '@react-native-community/blur';
+import { memo, useMemo, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { QuotePost } from '../api/posts';
+import type { RootStackParamList } from '../navigation/types';
 import { createThemedStyles, useTheme } from '../theme';
 import { stripHtml } from '../utils/stripHtml';
 import {
   QuoteCopyIcon,
   QuoteDownloadIcon,
+  QuoteEditIcon,
   QuoteHeartIcon,
   QuoteShareIcon,
 } from './icons';
 
 type PopularQuoteCardProps = {
   quote: QuotePost;
+  backgroundColor?: string;
 };
 
 type ActionItem = {
@@ -21,10 +27,74 @@ type ActionItem = {
   icon: ReactNode;
 };
 
-export function PopularQuoteCard({ quote }: PopularQuoteCardProps) {
+type RootNavigation = NativeStackNavigationProp<RootStackParamList>;
+
+/** Blend card color toward white — same look as a light frost tint, fully opaque. */
+function frostFromCardColor(hex: string, whiteAmount: number): string {
+  const raw = hex.replace('#', '');
+  if (raw.length !== 6) {
+    return hex;
+  }
+  const channel = (start: number) => parseInt(raw.slice(start, start + 2), 16);
+  const mix = (value: number) =>
+    Math.round(value + (255 - value) * whiteAmount);
+  return `rgb(${mix(channel(0))}, ${mix(channel(2))}, ${mix(channel(4))})`;
+}
+
+/**
+ * Action-bar frost without Android live blur:
+ * - iOS: ultraThinMaterial (not tab-bar xlight)
+ * - Android: opaque frosted mix of the card color (no BlurView → smooth scroll)
+ */
+function ActionBarBackground({
+  cardBackground,
+  tint,
+}: {
+  cardBackground: string;
+  tint: string;
+}) {
+  if (Platform.OS === 'ios') {
+    return (
+      <>
+        <BlurView
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          blurType="ultraThinMaterial"
+          blurAmount={12}
+          reducedTransparencyFallbackColor={tint}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: tint }]}
+        />
+      </>
+    );
+  }
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: frostFromCardColor(cardBackground, 0.14) },
+      ]}
+    />
+  );
+}
+
+export const PopularQuoteCard = memo(function PopularQuoteCard({
+  quote,
+  backgroundColor,
+}: PopularQuoteCardProps) {
+  const navigation = useNavigation<RootNavigation>();
   const { theme } = useTheme();
-  const styles = useMemo(() => createCardStyles(theme), [theme]);
   const layout = theme.components.homePopularQuote;
+  const cardBg =
+    backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
+  const styles = useMemo(
+    () => createCardStyles(theme, cardBg),
+    [theme, cardBg],
+  );
 
   if (!quote?.shaayriText) {
     return null;
@@ -83,13 +153,33 @@ export function PopularQuoteCard({ quote }: PopularQuoteCardProps) {
   ];
 
   return (
-    <View style={styles.card}>
+    <View
+      style={styles.card}
+      // Composite card once on the GPU so Android scroll stays smoother.
+      renderToHardwareTextureAndroid={Platform.OS === 'android'}>
       <View pointerEvents="none" style={styles.decorLarge} />
       <View pointerEvents="none" style={styles.decorSmall} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Edit quote"
+        onPress={() =>
+          navigation.navigate('QuoteCardEdit', { quoteId: quote.id })
+        }
+        style={({ pressed }) => [
+          styles.editButton,
+          pressed && styles.editButtonPressed,
+        ]}>
+        <QuoteEditIcon size={layout.editButtonSize} />
+      </Pressable>
       <View style={styles.content}>
         <Text style={styles.quoteText}>{quoteText}</Text>
       </View>
       <View style={styles.actionBar}>
+        <ActionBarBackground
+          cardBackground={cardBg}
+          tint={layout.actionBarBackground}
+        />
+        <View pointerEvents="none" style={styles.actionBarTopBorder} />
         {actions.map(action => (
           <Pressable
             key={action.key}
@@ -106,9 +196,12 @@ export function PopularQuoteCard({ quote }: PopularQuoteCardProps) {
       </View>
     </View>
   );
-}
+});
 
-function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
+function createCardStyles(
+  theme: ReturnType<typeof useTheme>['theme'],
+  cardBackground: string,
+) {
   const layout = theme.components.homePopularQuote;
 
   return createThemedStyles(theme, t => ({
@@ -116,7 +209,7 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
       width: '100%',
       height: layout.cardHeight,
       borderRadius: layout.cardRadius,
-      backgroundColor: layout.cardBackground,
+      backgroundColor: cardBackground,
       overflow: 'hidden',
       position: 'relative',
     },
@@ -140,6 +233,17 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
       backgroundColor: layout.decorColor,
       opacity: layout.decorOpacity,
     },
+    editButton: {
+      position: 'absolute',
+      top: layout.editButtonTop,
+      right: layout.editButtonRight,
+      width: layout.editButtonSize,
+      height: layout.editButtonSize,
+      zIndex: 3,
+    },
+    editButtonPressed: {
+      opacity: 0.7,
+    },
     content: {
       flex: 1,
       justifyContent: 'center',
@@ -160,17 +264,30 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-around',
-      backgroundColor: layout.actionBarBackground,
+      backgroundColor: 'transparent',
       borderBottomLeftRadius: layout.cardRadius,
       borderBottomRightRadius: layout.cardRadius,
+      overflow: 'hidden',
       zIndex: 2,
+      position: 'relative',
+    },
+    actionBarTopBorder: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: layout.actionBarTopBorder,
+      zIndex: 1,
     },
     actionItem: {
+      width: layout.actionItemWidth,
+      height: layout.actionItemHeight,
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: layout.actionIconGap,
-      paddingVertical: 8,
-      paddingHorizontal: 4,
+      zIndex: 2,
     },
     actionItemPressed: {
       opacity: 0.7,
@@ -178,6 +295,11 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
     actionCount: {
       ...t.typography.quoteActionCount,
       color: layout.actionCountColor,
+      textAlign: 'center',
+      includeFontPadding: false,
+      textShadowColor: 'transparent',
+      textShadowRadius: 0,
+      textShadowOffset: { width: 0, height: 0 },
     },
   }));
 }

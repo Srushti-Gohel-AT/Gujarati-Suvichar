@@ -1,6 +1,6 @@
 export const componentTokens = {
   tabBar: {
-    horizontalMargin: 12,
+    horizontalMargin: 16,
     height: 72,
     itemHeight: 44,
     rowPaddingHorizontal: 20,
@@ -25,6 +25,61 @@ export const componentTokens = {
     heartButtonPadding: 8,
     heartIconSize: 16,
   },
+  homeCategories: {
+    sectionTopPadding: 20,
+    sectionHorizontalPadding: 16,
+    titleToListGap: 12,
+    containerWidth: 335,
+    containerHeight: 119,
+    itemGap: 16,
+    imageSize: 90,
+    imageRadius: 10,
+    labelMaxWidth: 90,
+    labelMarginTop: 8,
+  },
+  homePopularQuote: {
+    sectionTopPadding: 32,
+    sectionHorizontalPadding: 16,
+    titleToCardGap: 12,
+    cardGap: 16,
+    cardHeight: 360,
+    cardRadius: 16,
+    cardBackgrounds: [
+      '#CC2E49',
+      '#C25128',
+      '#9D7611',
+      '#247D6C',
+      '#2271A5',
+      '#103E99',
+    ],
+    cardPaddingHorizontal: 24,
+    cardPaddingVertical: 32,
+    quoteColor: '#FFFFFF',
+    decorColor: '#FFFFFF',
+    decorOpacity: 0.1,
+    decorLargeSize: 100,
+    decorLargeOffset: -32,
+    decorSmallSize: 66,
+    decorSmallTop: 264,
+    /** Overhang past the right edge (Figma: left 283 on 328-wide card). */
+    decorSmallRight: -21,
+    actionBarHeight: 56,
+    /**
+     * Soft tint on iOS (over ultraThinMaterial). Android uses an opaque mix of
+     * the card color instead of BlurView so home scroll stays smooth.
+     */
+    actionBarBackground: 'rgba(255, 255, 255, 0.1)',
+    actionBarTopBorder: 'rgba(255, 255, 255, 0.55)',
+    actionItemWidth: 42,
+    actionItemHeight: 24,
+    actionIconSize: 24,
+    actionIconGap: 4,
+    actionCountColor: '#FFFFFF',
+    /** Figma: 30×30 at top 16 / left 282 on 328-wide card → right 16 */
+    editButtonSize: 30,
+    editButtonTop: 16,
+    editButtonRight: 16,
+  },
   settings: {
     rowHeight: 40,
     iconSize: 32,
@@ -32,7 +87,7 @@ export const componentTokens = {
     listHorizontalPadding: 12,
     listTopPadding: 20,
     rowGap: 24,
-    versionBottomMargin: 35,
+    versionBottomMargin: 10,
     toggleTrackWidth: 44,
     toggleTrackHeight: 24,
     toggleThumbSize: 20,
