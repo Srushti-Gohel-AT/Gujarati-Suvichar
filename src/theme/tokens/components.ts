@@ -38,7 +38,7 @@ export const componentTokens = {
     labelMarginTop: 8,
   },
   homePopularQuote: {
-    sectionTopPadding: 24,
+    sectionTopPadding: 32,
     sectionHorizontalPadding: 16,
     titleToCardGap: 12,
     cardGap: 16,
@@ -87,7 +87,7 @@ export const componentTokens = {
     listHorizontalPadding: 12,
     listTopPadding: 20,
     rowGap: 24,
-    versionBottomMargin: 35,
+    versionBottomMargin: 10,
     toggleTrackWidth: 44,
     toggleTrackHeight: 24,
     toggleThumbSize: 20,
