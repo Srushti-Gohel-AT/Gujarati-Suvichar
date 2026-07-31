@@ -1,7 +1,6 @@
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
-import { BlurView } from '@react-native-community/blur';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   NativeModules,
@@ -38,13 +37,24 @@ type ActionItem = {
   onPress?: () => void;
 };
 
-export function PostFeedCard({ post }: PostFeedCardProps) {
+export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardProps) {
   const { theme } = useTheme();
   const actionBar = theme.components.homePopularQuote;
+  const cardHeight = theme.components.postFeed.cardHeight;
   const styles = useMemo(() => createCardStyles(theme), [theme]);
-  const { isFavorite, toggleFavorite, copyCounts, incrementCopyCount, downloadCounts, incrementDownloadCount, shareCounts, incrementShareCount } = useFavorites();
+  const {
+    isFavorite,
+    toggleFavorite,
+    copyCounts,
+    incrementCopyCount,
+    downloadCounts,
+    incrementDownloadCount,
+    shareCounts,
+    incrementShareCount,
+  } = useFavorites();
   const liked = isFavorite(post.id);
   const imageRef = useRef<View>(null);
+  const [cardWidth, setCardWidth] = useState(0);
 
   const onLikePress = useCallback(() => {
     toggleFavorite(post.id);
@@ -160,47 +170,61 @@ export function PostFeedCard({ post }: PostFeedCardProps) {
   ];
 
   return (
-      <View style={styles.card}>
-        <View ref={imageRef} style={styles.imageWrap} collapsable={false}>
-          <Image source={post.image} style={styles.image} resizeMode="cover" />
-        </View>
-        <View style={styles.actionBar}>
-          <BlurView
-            style={StyleSheet.absoluteFill}
-            blurType={theme.colors.tabBar.blurType}
-            blurAmount={
-              Platform.OS === 'ios'
-                ? theme.components.categoryGrid.overlayBlurAmountIos
-                : theme.components.categoryGrid.overlayBlurAmountAndroid
-            }
-            reducedTransparencyFallbackColor={theme.components.categoryGrid.overlayTint}
-            {...(Platform.OS === 'android'
-              ? { overlayColor: 'transparent' }
-              : null)}
-          />
-          <View
-            pointerEvents="none"
-            style={[StyleSheet.absoluteFill, styles.actionBarTint]}
-          />
-          <View pointerEvents="none" style={styles.actionBarTopBorder} />
-          {actions.map(action => (
-            <Pressable
-              key={action.key}
-              accessibilityRole="button"
-              accessibilityLabel={`${action.accessibilityLabel}, ${action.count}`}
-              onPress={action.onPress}
-              style={({ pressed }) => [
-                styles.actionItem,
-                pressed && styles.actionItemPressed,
-              ]}>
-              {action.icon}
-              <Text style={styles.actionCount}>{action.count}</Text>
-            </Pressable>
-          ))}
-        </View>
+    <View
+      style={styles.card}
+      onLayout={event => {
+        const next = event.nativeEvent.layout.width;
+        if (next > 0 && next !== cardWidth) {
+          setCardWidth(next);
+        }
+      }}>
+      <View ref={imageRef} style={styles.imageWrap} collapsable={false}>
+        <Image
+          source={post.image}
+          style={styles.image}
+          resizeMode="cover"
+          fadeDuration={0}
+          resizeMethod="resize"
+        />
       </View>
+      <View style={styles.actionBar}>
+        {/*
+          Frosted bottom bar without live BlurView (that re-snapshots on scroll).
+          Same technique as CategoryGridCard on Android: a pre-blurred full-card
+          image, bottom-anchored, clipped by the action bar's overflow:hidden.
+        */}
+        {cardWidth > 0 ? (
+          <Image
+            source={post.blurImage}
+            resizeMode="cover"
+            fadeDuration={0}
+            resizeMethod="resize"
+            style={[
+              styles.actionBarBlurImage,
+              { width: cardWidth, height: cardHeight },
+            ]}
+          />
+        ) : null}
+        <View pointerEvents="none" style={styles.actionBarTint} />
+        <View pointerEvents="none" style={styles.actionBarTopBorder} />
+        {actions.map(action => (
+          <Pressable
+            key={action.key}
+            accessibilityRole="button"
+            accessibilityLabel={`${action.accessibilityLabel}, ${action.count}`}
+            onPress={action.onPress}
+            style={({ pressed }) => [
+              styles.actionItem,
+              pressed && styles.actionItemPressed,
+            ]}>
+            {action.icon}
+            <Text style={styles.actionCount}>{action.count}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
-}
+});
 
 function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
   const card = theme.components.postFeed;
@@ -237,7 +261,13 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
       overflow: 'hidden',
       zIndex: 2,
     },
+    actionBarBlurImage: {
+      position: 'absolute',
+      left: 0,
+      bottom: 0,
+    },
     actionBarTint: {
+      ...StyleSheet.absoluteFill,
       backgroundColor: grid.overlayTint,
     },
     actionBarTopBorder: {

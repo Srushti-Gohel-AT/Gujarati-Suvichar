@@ -1,71 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import {
   FlatList,
   Image,
   Pressable,
+  ScrollView,
   Text,
   View,
+  type ListRenderItemInfo,
 } from 'react-native';
-import {
-  fetchCategories,
-  getHomeCategories,
-  type Category,
-} from '../api/categories';
-import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
+import { getHomeCategories, type Category } from '../api/categories';
 import { PostFeedCard } from '../components/PostFeedCard';
 import { ReferralBanner } from '../components/ReferralBanner';
+import { CATEGORIES } from '../data/categories';
 import { POST_FEED_DATA, type PostFeedItem } from '../data/postFeed';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { createThemedStyles, useTheme } from '../theme';
 
-type BannerItem = { type: 'banner'; id: string; variantIndex: number };
-type PostItem = { type: 'post'; id: string; data: PostFeedItem };
-type FeedItem = PostItem | BannerItem;
-
-const BANNER_INTERVAL = 6;
-
-function buildFeedList(): FeedItem[] {
-  const list: FeedItem[] = [];
-  let bannerCount = 0;
-  for (let i = 0; i < POST_FEED_DATA.length; i++) {
-    if (i > 0 && i % BANNER_INTERVAL === 0) {
-      list.push({ type: 'banner', id: `banner-${bannerCount}`, variantIndex: bannerCount });
-      bannerCount++;
-    }
-    const post = POST_FEED_DATA[i];
-    list.push({ type: 'post', id: post.id, data: post });
-  }
-  return list;
-}
-
-const FEED_LIST = buildFeedList();
-
 export function PostsScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState<string | null>(null);
-
-  const loadCategories = useCallback(async () => {
-    setCategoriesLoading(true);
-    setCategoriesError(null);
-    try {
-      const data = await fetchCategories();
-      setCategories(getHomeCategories(data));
-    } catch {
-      setCategoriesError(strings.screens.home.categoriesError);
-      setCategories([]);
-    } finally {
-      setCategoriesLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCategories();
-  }, [loadCategories]);
+  const categories = useMemo(() => getHomeCategories(CATEGORIES), []);
 
   const openSubcategories = useCallback((category: Category) => {
     navigateToRootScreen('Subcategories', {
@@ -74,100 +30,90 @@ export function PostsScreen() {
     });
   }, []);
 
-  const renderCategory = useCallback(
-    ({ item }: { item: Category }) => {
-      const imageUrl = item.image?.imageUrl;
-      if (!imageUrl) {
-        return null;
-      }
+  const keyExtractor = useCallback((item: PostFeedItem) => item.id, []);
 
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={item.categoryName}
-          onPress={() => openSubcategories(item)}
-          style={({ pressed }) => [
-            styles.categoryItem,
-            pressed && styles.categoryItemPressed,
-          ]}>
-          <Image
-            source={{ uri: imageUrl }}
-            style={styles.categoryImage}
-            resizeMode="cover"
-          />
-          <Text style={styles.categoryLabel} numberOfLines={2}>
-            {item.categoryName}
-          </Text>
-        </Pressable>
-      );
-    },
-    [openSubcategories, styles],
+  const renderItem = useCallback(
+    ({ item, index }: ListRenderItemInfo<PostFeedItem>) => (
+      <View style={styles.cardWrap}>
+        {index > 0 && index % 6 === 0 ? (
+          <View style={styles.referralWrap}>
+            <ReferralBanner variantIndex={Math.floor(index / 6) - 1} />
+          </View>
+        ) : null}
+        <PostFeedCard post={item} />
+      </View>
+    ),
+    [styles],
   );
 
-  const renderHeader = useCallback(
+  const listHeader = useMemo(
     () => (
       <View style={styles.categoriesSection}>
-        {categoriesLoading ? (
-          <HomeCategoriesSkeleton />
-        ) : categoriesError ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => void loadCategories()}
-            style={styles.stateRow}>
-            <Text style={styles.stateText}>{categoriesError}</Text>
-          </Pressable>
-        ) : categories.length === 0 ? (
+        {categories.length === 0 ? (
           <View style={styles.stateRow}>
             <Text style={styles.stateText}>
               {strings.screens.home.categoriesEmpty}
             </Text>
           </View>
         ) : (
-          <View style={styles.listContainer}>
-            <FlatList
-              data={categories}
-              keyExtractor={item => String(item.id)}
-              renderItem={renderCategory}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.listContent}
-              nestedScrollEnabled
-            />
-          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.listContainer}
+            contentContainerStyle={styles.listContent}
+            nestedScrollEnabled
+            directionalLockEnabled>
+            {categories.map(item => {
+              if (!item.image) {
+                return null;
+              }
+
+              return (
+                <Pressable
+                  key={String(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.categoryName}
+                  onPress={() => openSubcategories(item)}
+                  style={({ pressed }) => [
+                    styles.categoryItem,
+                    pressed && styles.categoryItemPressed,
+                  ]}>
+                  <Image
+                    source={item.image}
+                    style={styles.categoryImage}
+                    resizeMode="cover"
+                  />
+                  <Text style={styles.categoryLabel} numberOfLines={2}>
+                    {item.categoryName}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         )}
       </View>
     ),
-    [
-      categories,
-      categoriesError,
-      categoriesLoading,
-      loadCategories,
-      renderCategory,
-      styles,
-    ],
-  );
-
-  const renderItem = useCallback(
-    ({ item }: { item: FeedItem }) => {
-      if (item.type === 'banner') {
-        return <ReferralBanner variantIndex={item.variantIndex} />;
-      }
-      return <PostFeedCard post={item.data} />;
-    },
-    [],
+    [categories, openSubcategories, styles],
   );
 
   return (
-    <View style={styles.container}>
-      <FlatList
-        data={FEED_LIST}
-        keyExtractor={item => item.id}
-        renderItem={renderItem}
-        ListHeaderComponent={renderHeader}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      />
-    </View>
+    <FlatList
+      style={styles.container}
+      data={POST_FEED_DATA}
+      keyExtractor={keyExtractor}
+      renderItem={renderItem}
+      ListHeaderComponent={listHeader}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      // Match Home: keep rows mounted so Android doesn't recycle mid-fling.
+      initialNumToRender={POST_FEED_DATA.length}
+      maxToRenderPerBatch={POST_FEED_DATA.length}
+      windowSize={POST_FEED_DATA.length + 2}
+      removeClippedSubviews={false}
+      nestedScrollEnabled
+      overScrollMode="never"
+      scrollEventThrottle={16}
+    />
   );
 }
 
@@ -181,19 +127,11 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       backgroundColor: t.colors.surface,
     },
     content: {
-      paddingHorizontal: feed.horizontalPadding,
       paddingBottom: t.components.tabBar.scenePaddingBottom,
-      gap: feed.gap,
     },
     categoriesSection: {
       paddingTop: catLayout.sectionTopPadding,
-      marginHorizontal: -feed.horizontalPadding,
-    },
-    sectionTitle: {
-      ...t.typography.sectionTitle,
-      color: t.colors.textPrimary,
-      paddingHorizontal: catLayout.sectionHorizontalPadding,
-      marginBottom: catLayout.titleToListGap,
+      marginBottom: feed.gap,
     },
     listContainer: {
       height: catLayout.containerHeight,
@@ -234,6 +172,13 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     stateText: {
       ...t.typography.bodySmall,
       color: t.colors.textSecondary,
+    },
+    cardWrap: {
+      paddingHorizontal: feed.horizontalPadding,
+      paddingBottom: feed.gap,
+    },
+    referralWrap: {
+      marginBottom: feed.gap,
     },
   }));
 }
