@@ -58,9 +58,48 @@ export function RootNavigator() {
       <Stack.Screen
         name="LikedQuotes"
         component={LikedQuotesScreen}
-        options={{
+        options={({ navigation }) => ({
           title: strings.navigation.likedQuotesTitle,
-        }}
+          headerStyle: {
+            backgroundColor: headerBackground,
+            elevation: 0,
+            shadowOpacity: 0,
+            borderBottomWidth: subcategoryHeader.borderWidth,
+            borderBottomColor: headerBorder,
+            ...(Platform.OS === 'android'
+              ? { height: subcategoryHeader.barHeight + 24 }
+              : null),
+          },
+          headerTitleStyle: {
+            ...theme.typography.subcategoryHeaderTitle,
+            color: theme.colors.textPrimary,
+          },
+          headerTitleAlign: 'center',
+          headerLeftContainerStyle: {
+            paddingLeft: subcategoryHeader.paddingHorizontal,
+          },
+          headerRightContainerStyle: {
+            paddingRight: subcategoryHeader.paddingHorizontal,
+          },
+          headerLeft: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={8}
+              onPress={() => navigation.goBack()}
+              style={{
+                width: subcategoryHeader.backIconSize,
+                height: subcategoryHeader.backIconSize,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <ChevronLeftIcon
+                color={theme.colors.textPrimary}
+                size={subcategoryHeader.backIconSize}
+              />
+            </Pressable>
+          ),
+        })}
       />
       <Stack.Screen
         name="QuoteCardEdit"

@@ -42,7 +42,7 @@ export const componentTokens = {
     sectionHorizontalPadding: 16,
     titleToCardGap: 12,
     cardGap: 16,
-    cardHeight: 360,
+    cardHeight: 420,
     cardRadius: 16,
     cardBackgrounds: [
       '#CC2E49',
@@ -60,7 +60,7 @@ export const componentTokens = {
     decorLargeSize: 100,
     decorLargeOffset: -32,
     decorSmallSize: 66,
-    decorSmallTop: 264,
+    decorSmallTop: 324,
     /** Overhang past the right edge (Figma: left 283 on 328-wide card). */
     decorSmallRight: -21,
     actionBarHeight: 56,
@@ -153,10 +153,17 @@ export const componentTokens = {
     labelColor: '#FFFFFF',
     fallbackBackground: '#C8C8C8',
   },
+  postFeed: {
+    horizontalPadding: 16,
+    gap: 16,
+    sectionTopPadding: 16,
+    cardHeight: 420,
+    cardRadius: 16,
+  },
   subcategoryHeader: {
     /** Figma frame 82 includes ~40 status + 42 bar */
-    barHeight: 50,
-    paddingVertical: 8,
+    barHeight: 60,
+    paddingVertical: 10,
     paddingHorizontal: 16,
     gap: 16,
     borderWidth: 1,

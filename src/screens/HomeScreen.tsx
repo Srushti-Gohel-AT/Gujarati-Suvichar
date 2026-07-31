@@ -11,6 +11,7 @@ import {
 import { getHomeCategories, type Category } from '../api/categories';
 import type { QuotePost } from '../api/posts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
+import { ReferralBanner } from '../components/ReferralBanner';
 import { CATEGORIES } from '../data/categories';
 import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
@@ -22,7 +23,6 @@ export function HomeScreen() {
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
   const popular = theme.components.homePopularQuote;
   const cardBackgrounds = popular.cardBackgrounds;
-  const itemStride = popular.cardHeight + popular.cardGap;
 
   const categories = useMemo(() => getHomeCategories(CATEGORIES), []);
 
@@ -35,18 +35,14 @@ export function HomeScreen() {
 
   const keyExtractor = useCallback((item: QuotePost) => item.id, []);
 
-  const getItemLayout = useCallback(
-    (_: ArrayLike<QuotePost> | null | undefined, index: number) => ({
-      length: itemStride,
-      offset: itemStride * index,
-      index,
-    }),
-    [itemStride],
-  );
-
   const renderItem = useCallback(
     ({ item, index }: ListRenderItemInfo<QuotePost>) => (
       <View style={styles.popularCardWrap}>
+        {index > 0 && index % 6 === 0 ? (
+          <View style={styles.referralWrap}>
+            <ReferralBanner variantIndex={Math.floor(index / 6) - 1} />
+          </View>
+        ) : null}
         <PopularQuoteCard
           quote={item}
           backgroundColor={cardBackgrounds[index % cardBackgrounds.length]}
@@ -125,7 +121,6 @@ export function HomeScreen() {
       ListHeaderComponent={listHeader}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
-      getItemLayout={getItemLayout}
       // Small fixed list: keep rows mounted so Android doesn't recycle mid-fling.
       initialNumToRender={POPULAR_QUOTES.length}
       maxToRenderPerBatch={POPULAR_QUOTES.length}
@@ -207,9 +202,11 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       marginBottom: popular.titleToCardGap,
     },
     popularCardWrap: {
-      height: popular.cardHeight + popular.cardGap,
       paddingHorizontal: categories.sectionHorizontalPadding,
       paddingBottom: popular.cardGap,
+    },
+    referralWrap: {
+      marginBottom: popular.cardGap,
     },
   }));
 }
