@@ -30,6 +30,7 @@ export function SubcategoriesScreen({ route }: Props) {
         id: subcategory.id,
         title: subcategory.subcategoryName,
         imageSource: subcategory.image,
+        blurImageSource: subcategory.blurImage,
       })),
     [subcategories],
   );

@@ -10,7 +10,7 @@ export const componentTokens = {
     iconSize: 24,
     bottomInsetMin: 20,
     bottomMargin: 2,
-    scenePaddingBottom: 100,
+    scenePaddingBottom: 120,
   },
   header: {
     gap: 16,
@@ -38,7 +38,7 @@ export const componentTokens = {
     labelMarginTop: 8,
   },
   homePopularQuote: {
-    sectionTopPadding: 32,
+    sectionTopPadding: 16,
     sectionHorizontalPadding: 16,
     titleToCardGap: 12,
     cardGap: 16,
@@ -116,7 +116,7 @@ export const componentTokens = {
     paddingHorizontal: 16,
     iconSize: 20,
     /** Gap between search icon and placeholder text */
-    iconGap: 16,
+    iconGap: 10,
     borderWidth: 1,
     borderColor: '#E5E5E5',
     borderColorDark: '#888888',
@@ -137,7 +137,7 @@ export const componentTokens = {
     horizontalPadding: 16,
     gap: 16,
     sectionTopPadding: 16,
-    paddingBottom: 2,
+    paddingBottom: 32,
     cardRadius: 10,
     /** Width:height ≈ 4:3 — fills column width, height follows */
     cardAspectRatio: 4 / 3,
@@ -146,7 +146,6 @@ export const componentTokens = {
     overlayGap: 10,
     /** Softer than tab bar — subtle frosted strip */
     overlayBlurAmountIos: 8,
-    overlayBlurAmountAndroid: 10,
     overlayTint: 'rgba(0, 0, 0, 0.08)',
     /** Soft separator above the label bar */
     overlayTopBorder: 'rgba(255, 255, 255, 0.2)',

@@ -1,5 +1,5 @@
 import { BlurView } from '@react-native-community/blur';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   Image,
   type ImageSourcePropType,
@@ -14,13 +14,24 @@ import { createThemedStyles, useTheme } from '../theme';
 type CategoryGridCardProps = {
   title: string;
   imageSource?: ImageSourcePropType;
+  /** Pre-blurred variant of imageSource — no runtime blur cost/flash on Android. */
+  blurImageSource?: ImageSourcePropType;
   onPress?: () => void;
+  /** Real measured card box, shared from CategoryImageGrid — starts as a window-size estimate, corrected by onLayout. */
+  cardWidth: number;
+  cardHeight: number;
+  /** Reports this card's own measured box back up so all cards can share one value. */
+  onMeasureSize?: (width: number, height: number) => void;
 };
 
-export function CategoryGridCard({
+export const CategoryGridCard = memo(function CategoryGridCard({
   title,
   imageSource,
+  blurImageSource,
   onPress,
+  cardWidth,
+  cardHeight,
+  onMeasureSize,
 }: CategoryGridCardProps) {
   const { theme } = useTheme();
   const { categoryGrid } = theme.components;
@@ -33,6 +44,15 @@ export function CategoryGridCard({
       accessibilityLabel={title}
       disabled={!onPress}
       onPress={onPress}
+      onLayout={
+        Platform.OS === 'android' && onMeasureSize
+          ? event =>
+              onMeasureSize(
+                event.nativeEvent.layout.width,
+                event.nativeEvent.layout.height,
+              )
+          : undefined
+      }
       style={({ pressed }) => [
         styles.card,
         {
@@ -68,19 +88,31 @@ export function CategoryGridCard({
             borderBottomRightRadius: categoryGrid.cardRadius,
           },
         ]}>
-        <BlurView
-          style={StyleSheet.absoluteFill}
-          blurType={tabBar.blurType}
-          blurAmount={
-            Platform.OS === 'ios'
-              ? categoryGrid.overlayBlurAmountIos
-              : categoryGrid.overlayBlurAmountAndroid
-          }
-          reducedTransparencyFallbackColor={categoryGrid.overlayTint}
-          {...(Platform.OS === 'android'
-            ? { overlayColor: 'transparent' }
-            : null)}
-        />
+        {Platform.OS === 'ios' ? (
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            blurType={tabBar.blurType}
+            blurAmount={categoryGrid.overlayBlurAmountIos}
+            reducedTransparencyFallbackColor={categoryGrid.overlayTint}
+          />
+        ) : blurImageSource && cardWidth > 0 && cardHeight > 0 ? (
+          // Android: a real BlurView here re-snapshots on every scroll frame and
+          // is what caused the jank, and Image's runtime blurRadius still shows a
+          // flash of the sharp image before its async blur postprocessor kicks
+          // in. This is a pre-blurred asset (see src/assets/categories) — a
+          // normal image decode, so it's cheap AND shows blurred immediately.
+          // Explicit width/height (not a left:0/right:0 stretch) matching the
+          // real card exactly, bottom-anchored, so the overlay's overflow:hidden
+          // clips it down to exactly the bottom slice of the real photo.
+          <Image
+            source={blurImageSource}
+            resizeMode="cover"
+            style={[
+              styles.overlayBlurImage,
+              { width: cardWidth, height: cardHeight },
+            ]}
+          />
+        ) : null}
         <View
           pointerEvents="none"
           style={[
@@ -106,7 +138,7 @@ export function CategoryGridCard({
       </View>
     </Pressable>
   );
-}
+});
 
 function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
   return createThemedStyles(theme, t => ({
@@ -142,6 +174,11 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
       left: 0,
       right: 0,
       zIndex: 2,
+    },
+    overlayBlurImage: {
+      position: 'absolute',
+      left: 0,
+      bottom: 0,
     },
     label: {
       ...t.typography.categoryGridLabel,

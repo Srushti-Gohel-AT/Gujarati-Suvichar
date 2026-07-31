@@ -28,6 +28,7 @@ export function CategoriesScreen() {
       id: String(category.id),
       title: category.categoryName,
       imageSource: category.image,
+      blurImageSource: category.blurImage,
     }));
   }, [query]);
 

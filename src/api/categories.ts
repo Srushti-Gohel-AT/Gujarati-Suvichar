@@ -4,12 +4,16 @@ export type Subcategory = {
   id: string;
   subcategoryName: string;
   image?: ImageSourcePropType;
+  /** Pre-blurred variant of `image`, used for the Android grid card overlay. */
+  blurImage?: ImageSourcePropType;
 };
 
 export type Category = {
   id: string;
   categoryName: string;
   image?: ImageSourcePropType;
+  /** Pre-blurred variant of `image`, used for the Android grid card overlay. */
+  blurImage?: ImageSourcePropType;
   subcategory?: Subcategory[];
 };
 
