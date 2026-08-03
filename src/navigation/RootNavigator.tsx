@@ -110,6 +110,7 @@ export function RootNavigator() {
         component={QuoteCardEditScreen}
         options={({ navigation }) => ({
           title: strings.navigation.quoteCardEditTitle,
+          gestureEnabled: false,
           headerStyle: {
             backgroundColor: headerBackground,
             elevation: 0,

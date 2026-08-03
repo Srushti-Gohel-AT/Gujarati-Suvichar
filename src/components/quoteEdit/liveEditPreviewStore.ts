@@ -3,11 +3,19 @@ import { useSyncExternalStore } from 'react';
 export type LiveEditPreviewState = {
   borderWidthPx: number | null;
   cornerRadiusPercent: number | null;
+  fontSizePx: number | null;
+  lineHeightPx: number | null;
+  quoteBoxBorderWidthPx: number | null;
+  quoteBoxCornerRadiusPercent: number | null;
 };
 
 let state: LiveEditPreviewState = {
   borderWidthPx: null,
   cornerRadiusPercent: null,
+  fontSizePx: null,
+  lineHeightPx: null,
+  quoteBoxBorderWidthPx: null,
+  quoteBoxCornerRadiusPercent: null,
 };
 
 const listeners = new Set<() => void>();
@@ -48,11 +56,53 @@ export const liveEditPreviewStore = {
     state = { ...state, cornerRadiusPercent: value };
     emit();
   },
-  clear() {
-    if (state.borderWidthPx == null && state.cornerRadiusPercent == null) {
+  setFontSizePx(value: number | null) {
+    if (state.fontSizePx === value) {
       return;
     }
-    state = { borderWidthPx: null, cornerRadiusPercent: null };
+    state = { ...state, fontSizePx: value };
+    emit();
+  },
+  setLineHeightPx(value: number | null) {
+    if (state.lineHeightPx === value) {
+      return;
+    }
+    state = { ...state, lineHeightPx: value };
+    emit();
+  },
+  setQuoteBoxBorderWidthPx(value: number | null) {
+    if (state.quoteBoxBorderWidthPx === value) {
+      return;
+    }
+    state = { ...state, quoteBoxBorderWidthPx: value };
+    emit();
+  },
+  setQuoteBoxCornerRadiusPercent(value: number | null) {
+    if (state.quoteBoxCornerRadiusPercent === value) {
+      return;
+    }
+    state = { ...state, quoteBoxCornerRadiusPercent: value };
+    emit();
+  },
+  clear() {
+    if (
+      state.borderWidthPx == null &&
+      state.cornerRadiusPercent == null &&
+      state.fontSizePx == null &&
+      state.lineHeightPx == null &&
+      state.quoteBoxBorderWidthPx == null &&
+      state.quoteBoxCornerRadiusPercent == null
+    ) {
+      return;
+    }
+    state = {
+      borderWidthPx: null,
+      cornerRadiusPercent: null,
+      fontSizePx: null,
+      lineHeightPx: null,
+      quoteBoxBorderWidthPx: null,
+      quoteBoxCornerRadiusPercent: null,
+    };
     emit();
   },
 };

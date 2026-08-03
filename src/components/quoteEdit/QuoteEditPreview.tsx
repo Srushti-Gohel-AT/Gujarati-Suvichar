@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState, forwardRef } from 'react';
 import {
   Image,
   LayoutChangeEvent,
+  Platform,
   Pressable,
   Text,
   View,
@@ -14,19 +15,40 @@ import {
   WatermarkDismissIcon,
 } from '../icons';
 import { strings } from '../../i18n';
-import { createThemedStyles, useTheme } from '../../theme';
+import {
+  createThemedStyles,
+  fontFamily,
+  fontWeight,
+  useTheme,
+} from '../../theme';
 import type { AppliedBackground } from '../../types/quoteCardStyle';
-import { cornerRadiusFromPercent } from '../../types/quoteCardStyle';
+import {
+  cornerRadiusFromPercent,
+  type QuoteTextAlign,
+} from '../../types/quoteCardStyle';
 import { useLiveEditPreview } from './liveEditPreviewStore';
 
 type QuoteEditPreviewProps = {
   quoteText: string;
   appliedBackground: AppliedBackground;
+  textColor: string;
+  fontSizePx: number;
+  isBold: boolean;
+  textAlign: QuoteTextAlign;
+  lineHeightPx: number;
+  quoteBoxBackground: AppliedBackground | null;
+  quoteBoxBorderColor: string;
+  quoteBoxBorderWidthPx: number;
+  quoteBoxCornerRadiusPercent: number;
+  /** False = dashed edit chrome; true after border color/thickness edits. */
+  quoteBoxBorderSolid: boolean;
   borderColor: string;
   borderWidthPx: number;
   cornerRadiusPercent: number;
   isCapturing: boolean;
+  isTextEditing: boolean;
   showWatermark: boolean;
+  onEditTextPress: () => void;
   onHideWatermark: () => void;
   onPreviewWidth: (width: number) => void;
 };
@@ -36,11 +58,23 @@ export const QuoteEditPreview = memo(
     {
       quoteText,
       appliedBackground,
+      textColor,
+      fontSizePx: committedFontSizePx,
+      isBold,
+      textAlign,
+      lineHeightPx: committedLineHeightPx,
+      quoteBoxBackground,
+      quoteBoxBorderColor,
+      quoteBoxBorderWidthPx: committedQuoteBoxBorderWidthPx,
+      quoteBoxCornerRadiusPercent: committedQuoteBoxCornerPercent,
+      quoteBoxBorderSolid,
       borderColor,
       borderWidthPx: committedBorderWidthPx,
       cornerRadiusPercent: committedCornerPercent,
       isCapturing,
+      isTextEditing,
       showWatermark,
+      onEditTextPress,
       onHideWatermark,
       onPreviewWidth,
     },
@@ -55,10 +89,39 @@ export const QuoteEditPreview = memo(
 
     const borderWidthPx = live.borderWidthPx ?? committedBorderWidthPx;
     const cornerPercent = live.cornerRadiusPercent ?? committedCornerPercent;
+    const fontSizePx = live.fontSizePx ?? committedFontSizePx;
+    const lineHeightPx = live.lineHeightPx ?? committedLineHeightPx;
+    const quoteBoxBorderWidthPx =
+      live.quoteBoxBorderWidthPx ?? committedQuoteBoxBorderWidthPx;
+    const quoteBoxCornerPercent =
+      live.quoteBoxCornerRadiusPercent ?? committedQuoteBoxCornerPercent;
     const cornerRadius =
       previewWidth > 0
         ? cornerRadiusFromPercent(cornerPercent, layout.maxCornerRadiusPx)
         : layout.previewRadius;
+    const quoteBoxCornerRadius = cornerRadiusFromPercent(
+      quoteBoxCornerPercent,
+      layout.maxQuoteBoxCornerRadiusPx,
+    );
+
+    // Live thickness drag previews solid even before the snapshot commits.
+    const useSolidQuoteBoxBorder =
+      quoteBoxBorderSolid || live.quoteBoxBorderWidthPx != null;
+    const dashStrokeWidth = layout.quoteBoxBorderWidth;
+    const dashInset = dashStrokeWidth / 2;
+    const solidBorderWidth = useSolidQuoteBoxBorder
+      ? quoteBoxBorderWidthPx
+      : 0;
+    // Inner fill must use inset radius so thick borders don't show square corners.
+    const quoteBoxInnerRadius = Math.max(
+      0,
+      quoteBoxCornerRadius - solidBorderWidth,
+    );
+    const showDashedBorder =
+      !useSolidQuoteBoxBorder &&
+      !isCapturing &&
+      quoteBoxSize.width > 0 &&
+      quoteBoxSize.height > 0;
 
     const onLayout = useCallback(
       (event: LayoutChangeEvent) => {
@@ -110,35 +173,85 @@ export const QuoteEditPreview = memo(
           <View pointerEvents="none" style={styles.decorSmall} />
 
           <View style={styles.quoteContent}>
-            <View style={styles.quoteBox} onLayout={onQuoteBoxLayout}>
-              {!isCapturing &&
-              quoteBoxSize.width > 0 &&
-              quoteBoxSize.height > 0 ? (
-                <Svg
-                  pointerEvents="none"
-                  style={styles.quoteBoxDash}
-                  width={quoteBoxSize.width}
-                  height={quoteBoxSize.height}
-                  viewBox={`0 0 ${quoteBoxSize.width} ${quoteBoxSize.height}`}>
-                  <Rect
-                    x={0.5}
-                    y={0.5}
-                    width={quoteBoxSize.width - 1}
-                    height={quoteBoxSize.height - 1}
-                    rx={layout.quoteBoxRadius}
-                    ry={layout.quoteBoxRadius}
-                    fill="none"
-                    stroke={layout.quoteBoxBorderColor}
-                    strokeWidth={layout.quoteBoxBorderWidth}
-                    strokeDasharray={`${layout.quoteBoxDash} ${layout.quoteBoxDashGap}`}
+            <View style={styles.quoteBoxOuter} onLayout={onQuoteBoxLayout}>
+              <View
+                style={[
+                  styles.quoteBox,
+                  {
+                    borderRadius: quoteBoxCornerRadius,
+                    borderWidth: solidBorderWidth,
+                    borderColor: quoteBoxBorderColor,
+                    overflow: 'hidden',
+                  },
+                ]}>
+                {quoteBoxBackground?.kind === 'color' ? (
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      styles.quoteBoxFill,
+                      {
+                        backgroundColor: quoteBoxBackground.color,
+                        borderRadius: quoteBoxInnerRadius,
+                      },
+                    ]}
                   />
-                </Svg>
-              ) : null}
-              <Text style={styles.quoteText}>{quoteText}</Text>
+                ) : null}
+                {showDashedBorder ? (
+                  <Svg
+                    pointerEvents="none"
+                    style={styles.quoteBoxDash}
+                    width={quoteBoxSize.width}
+                    height={quoteBoxSize.height}
+                    viewBox={`0 0 ${quoteBoxSize.width} ${quoteBoxSize.height}`}>
+                    <Rect
+                      x={dashInset}
+                      y={dashInset}
+                      width={Math.max(0, quoteBoxSize.width - dashInset * 2)}
+                      height={Math.max(0, quoteBoxSize.height - dashInset * 2)}
+                      rx={Math.max(0, quoteBoxCornerRadius - dashInset)}
+                      ry={Math.max(0, quoteBoxCornerRadius - dashInset)}
+                      fill="none"
+                      stroke={layout.quoteBoxBorderColor}
+                      strokeWidth={dashStrokeWidth}
+                      strokeDasharray={`${layout.quoteBoxDash} ${layout.quoteBoxDashGap}`}
+                    />
+                  </Svg>
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.quoteEdit.editText}
+                  accessibilityState={{ selected: isTextEditing }}
+                  onPress={onEditTextPress}
+                  style={[
+                    styles.quoteTextHit,
+                    textAlign === 'left' && styles.quoteTextHitLeft,
+                    textAlign === 'right' && styles.quoteTextHitRight,
+                  ]}>
+                  <Text
+                    style={[
+                      styles.quoteText,
+                      isBold ? styles.quoteTextBold : styles.quoteTextRegular,
+                      {
+                        color: textColor,
+                        fontSize: fontSizePx,
+                        lineHeight: lineHeightPx,
+                        textAlign,
+                      },
+                    ]}>
+                    {quoteText}
+                  </Text>
+                </Pressable>
+              </View>
               {!isCapturing ? (
-                <View style={styles.quoteEditBadge} pointerEvents="none">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.quoteEdit.editText}
+                  accessibilityState={{ selected: isTextEditing }}
+                  hitSlop={8}
+                  onPress={onEditTextPress}
+                  style={styles.quoteEditBadge}>
                   <EditTextBadgeIcon size={layout.quoteEditBadgeSize} />
-                </View>
+                </Pressable>
               ) : null}
             </View>
           </View>
@@ -215,37 +328,76 @@ function createPreviewStyles(theme: ReturnType<typeof useTheme>['theme']) {
       justifyContent: 'center',
       alignItems: 'center',
       zIndex: 1,
+      overflow: 'visible',
     },
     quoteBox: {
       width: '100%',
       minHeight: layout.quoteBoxMinHeight,
-      borderRadius: layout.quoteBoxRadius,
       paddingHorizontal: layout.quoteBoxPaddingHorizontal,
       paddingVertical: layout.quoteBoxPaddingVertical,
       justifyContent: 'center',
       alignItems: 'center',
       position: 'relative',
     },
+    quoteBoxOuter: {
+      width: '100%',
+      position: 'relative',
+      overflow: 'visible',
+    },
+    quoteBoxFill: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+    },
     quoteBoxDash: {
       position: 'absolute',
       top: 0,
       left: 0,
+      zIndex: 1,
+    },
+    quoteTextHit: {
+      width: '100%',
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 2,
+    },
+    quoteTextHitLeft: {
+      alignItems: 'flex-start',
+    },
+    quoteTextHitRight: {
+      alignItems: 'flex-end',
     },
     quoteText: {
-      ...t.typography.quoteCardText,
-      color: layout.quoteColor,
-      textAlign: 'center',
+      width: '100%',
+      fontSize: t.typography.quoteCardText.fontSize,
+      letterSpacing: t.typography.quoteCardText.letterSpacing,
     },
+    quoteTextRegular:
+      Platform.OS === 'android'
+        ? { fontFamily: fontFamily.medium }
+        : {
+            fontFamily: fontFamily.medium,
+            fontWeight: fontWeight.medium,
+          },
+    quoteTextBold:
+      Platform.OS === 'android'
+        ? { fontFamily: fontFamily.bold }
+        : {
+            fontFamily: fontFamily.bold,
+            fontWeight: fontWeight.bold,
+          },
     quoteEditBadge: {
       position: 'absolute',
       top: layout.quoteEditBadgeTop,
       right: layout.quoteEditBadgeRight,
-      zIndex: 2,
+      zIndex: 4,
       shadowColor: '#000000',
       shadowOffset: { width: 0, height: 0 },
       shadowOpacity: 0.25,
       shadowRadius: 1,
-      elevation: 2,
+      elevation: 4,
     },
     watermark: {
       position: 'absolute',
