@@ -3,6 +3,8 @@ import type { ImageSourcePropType } from 'react-native';
 export type PostFeedItem = {
   id: string;
   image: ImageSourcePropType;
+  /** Pre-blurred variant — used for the action-bar frost (no live BlurView). */
+  blurImage: ImageSourcePropType;
   favoriteCount: number;
   shareCount: number;
   copyCount: number;
@@ -14,6 +16,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-1',
     image: require('../../assets/postfeed/Morning_1.jpg'),
+    blurImage: require('../../assets/postfeed/Morning_1-blur.jpg'),
     favoriteCount: 45,
     shareCount: 32,
     copyCount: 18,
@@ -23,6 +26,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-2',
     image: require('../../assets/postfeed/Sayari_2.jpg'),
+    blurImage: require('../../assets/postfeed/Sayari_2-blur.jpg'),
     favoriteCount: 38,
     shareCount: 21,
     copyCount: 15,
@@ -32,6 +36,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-3',
     image: require('../../assets/postfeed/Birthday_4.jpg'),
+    blurImage: require('../../assets/postfeed/Birthday_4-blur.jpg'),
     favoriteCount: 62,
     shareCount: 48,
     copyCount: 22,
@@ -41,6 +46,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-4',
     image: require('../../assets/postfeed/Friends.jpg'),
+    blurImage: require('../../assets/postfeed/Friends-blur.jpg'),
     favoriteCount: 29,
     shareCount: 17,
     copyCount: 12,
@@ -50,6 +56,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-5',
     image: require('../../assets/postfeed/Jokes_17.jpg'),
+    blurImage: require('../../assets/postfeed/Jokes_17-blur.jpg'),
     favoriteCount: 53,
     shareCount: 41,
     copyCount: 28,
@@ -59,6 +66,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-6',
     image: require('../../assets/postfeed/Sayari_3.jpg'),
+    blurImage: require('../../assets/postfeed/Sayari_3-blur.jpg'),
     favoriteCount: 34,
     shareCount: 19,
     copyCount: 16,
@@ -68,6 +76,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-7',
     image: require('../../assets/postfeed/Night_2.jpg'),
+    blurImage: require('../../assets/postfeed/Night_2-blur.jpg'),
     favoriteCount: 41,
     shareCount: 26,
     copyCount: 20,
@@ -77,6 +86,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-8',
     image: require('../../assets/postfeed/Anniversary_1.jpg'),
+    blurImage: require('../../assets/postfeed/Anniversary_1-blur.jpg'),
     favoriteCount: 57,
     shareCount: 44,
     copyCount: 25,
@@ -86,6 +96,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-9',
     image: require('../../assets/postfeed/Jokes_34.jpg'),
+    blurImage: require('../../assets/postfeed/Jokes_34-blur.jpg'),
     favoriteCount: 31,
     shareCount: 22,
     copyCount: 14,
@@ -95,6 +106,7 @@ export const POST_FEED_DATA: PostFeedItem[] = [
   {
     id: 'pf-10',
     image: require('../../assets/postfeed/Sayari_6.jpg'),
+    blurImage: require('../../assets/postfeed/Sayari_6-blur.jpg'),
     favoriteCount: 46,
     shareCount: 30,
     copyCount: 23,

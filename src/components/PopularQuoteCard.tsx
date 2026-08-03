@@ -1,6 +1,7 @@
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BlurView } from '@react-native-community/blur';
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   NativeModules,
   Platform,
@@ -40,7 +41,60 @@ type ActionItem = {
   onPress?: () => void;
 };
 
-export function PopularQuoteCard({
+/** Blend card color toward white — same look as a light frost tint, fully opaque. */
+function frostFromCardColor(hex: string, whiteAmount: number): string {
+  const raw = hex.replace('#', '');
+  if (raw.length !== 6) {
+    return hex;
+  }
+  const channel = (start: number) => parseInt(raw.slice(start, start + 2), 16);
+  const mix = (value: number) =>
+    Math.round(value + (255 - value) * whiteAmount);
+  return `rgb(${mix(channel(0))}, ${mix(channel(2))}, ${mix(channel(4))})`;
+}
+
+/**
+ * Action-bar frost without Android live blur:
+ * - iOS: ultraThinMaterial (not tab-bar xlight)
+ * - Android: opaque frosted mix of the card color (no BlurView → smooth scroll)
+ */
+function ActionBarBackground({
+  cardBackground,
+  tint,
+}: {
+  cardBackground: string;
+  tint: string;
+}) {
+  if (Platform.OS === 'ios') {
+    return (
+      <>
+        <BlurView
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+          blurType="ultraThinMaterial"
+          blurAmount={12}
+          reducedTransparencyFallbackColor={tint}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: tint }]}
+        />
+      </>
+    );
+  }
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { backgroundColor: frostFromCardColor(cardBackground, 0.14) },
+      ]}
+    />
+  );
+}
+
+export const PopularQuoteCard = memo(function PopularQuoteCard({
   quote,
   backgroundColor,
 }: PopularQuoteCardProps) {
@@ -206,7 +260,10 @@ export function PopularQuoteCard({
   ];
 
   return (
-    <View style={styles.card}>
+    <View
+      style={styles.card}
+      // Composite card once on the GPU so Android scroll stays smoother.
+      renderToHardwareTextureAndroid={Platform.OS === 'android'}>
       <View
         ref={contentRef}
         style={[styles.captureArea, isCapturing && styles.captureAreaRounded]}
@@ -233,6 +290,10 @@ export function PopularQuoteCard({
         <QuoteEditIcon size={layout.editButtonSize} />
       </Pressable>
       <View style={styles.actionBar}>
+        <ActionBarBackground
+          cardBackground={cardBg}
+          tint={layout.actionBarBackground}
+        />
         <View pointerEvents="none" style={styles.actionBarTopBorder} />
         {actions.map(action => (
           <Pressable
@@ -251,7 +312,7 @@ export function PopularQuoteCard({
       </View>
     </View>
   );
-}
+});
 
 function createCardStyles(
   theme: ReturnType<typeof useTheme>['theme'],
@@ -330,9 +391,10 @@ function createCardStyles(
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-around',
-      backgroundColor: layout.actionBarBackground,
+      backgroundColor: 'transparent',
       borderBottomLeftRadius: layout.cardRadius,
       borderBottomRightRadius: layout.cardRadius,
+      overflow: 'hidden',
       zIndex: 2,
       position: 'relative',
     },
@@ -343,6 +405,7 @@ function createCardStyles(
       right: 0,
       height: StyleSheet.hairlineWidth,
       backgroundColor: layout.actionBarTopBorder,
+      zIndex: 1,
     },
     actionItem: {
       width: layout.actionItemWidth,
@@ -351,6 +414,7 @@ function createCardStyles(
       alignItems: 'center',
       justifyContent: 'center',
       gap: layout.actionIconGap,
+      zIndex: 2,
     },
     actionItemPressed: {
       opacity: 0.7,

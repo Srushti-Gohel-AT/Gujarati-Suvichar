@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { fetchCategories, type Category } from '../api/categories';
-import { CategoryGridSkeleton } from '../components/CategoryGridSkeleton';
+import { useCallback, useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
 import {
   CategoryImageGrid,
   type CategoryGridItem,
 } from '../components/CategoryImageGrid';
 import { SearchBar } from '../components/SearchBar';
+import { CATEGORIES } from '../data/categories';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { createThemedStyles, useTheme } from '../theme';
@@ -15,43 +14,23 @@ export function CategoriesScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-
-  const loadCategories = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchCategories();
-      setCategories(data);
-    } catch {
-      setError(strings.screens.categories.loadError);
-      setCategories([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCategories();
-  }, [loadCategories]);
 
   const filteredItems = useMemo((): CategoryGridItem[] => {
     const normalized = query.trim().toLowerCase();
     const source = normalized
-      ? categories.filter(category =>
+      ? CATEGORIES.filter(category =>
           category.categoryName.toLowerCase().includes(normalized),
         )
-      : categories;
+      : CATEGORIES;
 
     return source.map(category => ({
       id: String(category.id),
       title: category.categoryName,
-      imageUrl: category.image?.imageUrl,
+      imageSource: category.image,
+      blurImageSource: category.blurImage,
     }));
-  }, [categories, query]);
+  }, [query]);
 
   const openSubcategories = useCallback((item: CategoryGridItem) => {
     navigateToRootScreen('Subcategories', {
@@ -60,25 +39,8 @@ export function CategoriesScreen() {
     });
   }, []);
 
-  if (loading) {
-    return <CategoryGridSkeleton showSearchBar />;
-  }
-
-  if (error) {
-    return (
-      <View style={styles.centered}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void loadCategories()}
-          style={styles.statePressable}>
-          <Text style={styles.stateText}>{error}</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
   const emptyMessage =
-    categories.length === 0
+    CATEGORIES.length === 0
       ? strings.screens.categories.empty
       : strings.screens.categories.filterEmpty;
 
@@ -109,22 +71,12 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       flex: 1,
       backgroundColor: t.colors.surface,
     },
-    centered: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: t.colors.surface,
-      paddingHorizontal: t.spacing.lg,
-    },
     gridContent: {
       paddingBottom: t.components.tabBar.scenePaddingBottom,
     },
     emptyRow: {
       paddingTop: t.spacing.xxl,
       alignItems: 'center',
-    },
-    statePressable: {
-      padding: t.spacing.md,
     },
     stateText: {
       ...t.typography.body,

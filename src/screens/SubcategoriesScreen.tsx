@@ -1,13 +1,14 @@
 import type { StackScreenProps } from '@react-navigation/stack';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { fetchCategories, type Subcategory } from '../api/categories';
-import { CategoryGridSkeleton } from '../components/CategoryGridSkeleton';
+import { useCallback, useMemo } from 'react';
+import { Text, View } from 'react-native';
+import { getSubcategoriesByCategoryId } from '../api/categories';
 import {
   CategoryImageGrid,
   type CategoryGridItem,
 } from '../components/CategoryImageGrid';
+import { CATEGORIES } from '../data/categories';
 import { strings } from '../i18n';
+import { navigateToRootScreen } from '../navigation/rootNavigation';
 import type { RootStackParamList } from '../navigation/types';
 import { createThemedStyles, useTheme } from '../theme';
 
@@ -18,59 +19,28 @@ export function SubcategoriesScreen({ route }: Props) {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
-  const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadSubcategories = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchCategories();
-      const category = data.find(item => String(item.id) === String(categoryId));
-      setSubcategories(category?.subcategory ?? []);
-    } catch {
-      setError(strings.screens.subcategories.loadError);
-      setSubcategories([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [categoryId]);
-
-  useEffect(() => {
-    void loadSubcategories();
-  }, [loadSubcategories]);
+  const subcategories = useMemo(
+    () => getSubcategoriesByCategoryId(CATEGORIES, categoryId),
+    [categoryId],
+  );
 
   const items = useMemo(
     (): CategoryGridItem[] =>
       subcategories.map(subcategory => ({
         id: subcategory.id,
         title: subcategory.subcategoryName,
-        imageUrl: subcategory.image?.imageUrl,
+        imageSource: subcategory.image,
+        blurImageSource: subcategory.blurImage,
       })),
     [subcategories],
   );
 
-  const onSubcategoryPress = useCallback((_item: CategoryGridItem) => {
-    // Quotes list for a subcategory will be wired in a later task.
+  const onSubcategoryPress = useCallback((item: CategoryGridItem) => {
+    navigateToRootScreen('CategoryQuotes', {
+      subcategoryId: item.id,
+      subcategoryName: item.title,
+    });
   }, []);
-
-  if (loading) {
-    return <CategoryGridSkeleton />;
-  }
-
-  if (error) {
-    return (
-      <View style={styles.centered}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => void loadSubcategories()}
-          style={styles.statePressable}>
-          <Text style={styles.stateText}>{error}</Text>
-        </Pressable>
-      </View>
-    );
-  }
 
   return (
     <View style={styles.container}>
@@ -98,13 +68,6 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       flex: 1,
       backgroundColor: t.colors.surface,
     },
-    centered: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: t.colors.surface,
-      paddingHorizontal: t.spacing.lg,
-    },
     gridContent: {
       paddingTop: categoryGrid.sectionTopPadding,
       paddingBottom: categoryGrid.paddingBottom,
@@ -112,9 +75,6 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     emptyRow: {
       paddingTop: t.spacing.xxl,
       alignItems: 'center',
-    },
-    statePressable: {
-      padding: t.spacing.md,
     },
     stateText: {
       ...t.typography.body,
