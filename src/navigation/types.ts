@@ -1,7 +1,7 @@
 export type RootStackParamList = {
   Main: undefined;
   LikedQuotes: undefined;
-  QuoteCardEdit: { quoteId: string };
+  QuoteCardEdit: { quoteId: string; backgroundColor?: string };
   Subcategories: {
     categoryId: string;
     categoryName: string;

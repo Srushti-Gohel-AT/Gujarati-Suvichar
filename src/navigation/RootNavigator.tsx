@@ -20,9 +20,13 @@ export function RootNavigator() {
   const { theme } = useTheme();
   const { subcategoryHeader } = theme.components;
   const headerBackground =
-    theme.scheme === 'dark' ? theme.colors.surface : subcategoryHeader.background;
+    theme.scheme === 'dark'
+      ? 'rgba(17, 17, 17, 1)'
+      : subcategoryHeader.background;
   const headerBorder =
-    theme.scheme === 'dark' ? theme.colors.border : subcategoryHeader.borderColor;
+    theme.scheme === 'dark'
+      ? 'rgba(102, 102, 102, 1)'
+      : subcategoryHeader.borderColor;
 
   return (
     <Stack.Navigator
@@ -104,10 +108,48 @@ export function RootNavigator() {
       <Stack.Screen
         name="QuoteCardEdit"
         component={QuoteCardEditScreen}
-        options={{
+        options={({ navigation }) => ({
           title: strings.navigation.quoteCardEditTitle,
-          cardStyleInterpolator: CardStyleInterpolators.forFadeFromCenter,
-        }}
+          headerStyle: {
+            backgroundColor: headerBackground,
+            elevation: 0,
+            shadowOpacity: 0,
+            borderBottomWidth: subcategoryHeader.borderWidth,
+            borderBottomColor: headerBorder,
+            ...(Platform.OS === 'android'
+              ? { height: subcategoryHeader.barHeight + 24 }
+              : null),
+          },
+          headerTitleStyle: {
+            ...theme.typography.subcategoryHeaderTitle,
+            color: theme.colors.textPrimary,
+          },
+          headerTitleAlign: 'center',
+          headerLeftContainerStyle: {
+            paddingLeft: subcategoryHeader.paddingHorizontal,
+          },
+          headerRightContainerStyle: {
+            paddingRight: subcategoryHeader.paddingHorizontal,
+          },
+          headerLeft: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={8}
+              onPress={() => navigation.goBack()}
+              style={{
+                width: subcategoryHeader.backIconSize,
+                height: subcategoryHeader.backIconSize,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <ChevronLeftIcon
+                color={theme.colors.textPrimary}
+                size={subcategoryHeader.backIconSize}
+              />
+            </Pressable>
+          ),
+        })}
       />
       <Stack.Screen
         name="Subcategories"
