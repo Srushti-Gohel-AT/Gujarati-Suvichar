@@ -127,15 +127,17 @@ export function CategoryImageGrid({
 }
 
 function createGridStyles(theme: ReturnType<typeof useTheme>['theme']) {
-  return createThemedStyles(theme, () => ({
+  return createThemedStyles(theme, t => ({
     content: {
       flexGrow: 1,
+      backgroundColor: t.colors.surface,
     },
     row: {
       flexDirection: 'row',
     },
     cell: {
       flex: 1,
+      backgroundColor: t.colors.surface,
     },
   }));
 }

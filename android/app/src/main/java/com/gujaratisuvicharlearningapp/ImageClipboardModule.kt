@@ -30,6 +30,7 @@ class ImageClipboardModule(
       val cacheDir = File(reactContext.cacheDir, "clipboard_images")
       if (!cacheDir.exists()) cacheDir.mkdirs()
 
+      // Untitled clipboard cache file — not used for share/download naming.
       val file = File(cacheDir, "clipboard_${System.currentTimeMillis()}.png")
       FileOutputStream(file).use { out ->
         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
@@ -47,6 +48,28 @@ class ImageClipboardModule(
       promise.resolve(true)
     } catch (e: Exception) {
       promise.reject("COPY_ERR", e.message, e)
+    }
+  }
+
+  /** Write raw base64 image bytes to cache under an exact file name (for gallery save). */
+  @ReactMethod
+  fun writeBase64Image(base64: String, fileName: String, promise: Promise) {
+    try {
+      val safeName = File(fileName).name
+      if (safeName.isBlank() || safeName != fileName) {
+        return promise.reject("NAME_ERR", "Invalid file name")
+      }
+      val bytes = Base64.decode(base64, Base64.DEFAULT)
+      if (bytes.isEmpty()) {
+        return promise.reject("DECODE_ERR", "Failed to decode image")
+      }
+      val cacheDir = File(reactContext.cacheDir, "quote_images")
+      if (!cacheDir.exists()) cacheDir.mkdirs()
+      val file = File(cacheDir, safeName)
+      FileOutputStream(file).use { out -> out.write(bytes) }
+      promise.resolve(file.absolutePath)
+    } catch (e: Exception) {
+      promise.reject("WRITE_ERR", e.message, e)
     }
   }
 }

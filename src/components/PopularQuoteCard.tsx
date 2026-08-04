@@ -1,7 +1,6 @@
-import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { BlurView } from '@react-native-community/blur';
-import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   NativeModules,
   Platform,
@@ -10,13 +9,16 @@ import {
   Text,
   View,
 } from 'react-native';
-import Share from 'react-native-share';
 import { captureRef } from 'react-native-view-shot';
 import type { QuotePost } from '../api/posts';
 import { useFavorites } from '../context/FavoritesContext';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
+import {
+  downloadQuoteImage,
+  shareQuoteImage,
+} from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
 import {
@@ -105,12 +107,21 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     toggleFavorite,
     copyCounts,
     incrementCopyCount,
+    decrementCopyCount,
     downloadCounts,
     incrementDownloadCount,
+    decrementDownloadCount,
     shareCounts,
     incrementShareCount,
   } = useFavorites();
-  const liked = isFavorite(quote.id);
+  const likedFromContext = isFavorite(quote.id);
+  // Local override so the heart flips on tap before every Home card re-renders.
+  const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
+  const liked = likedOverride ?? likedFromContext;
+
+  useEffect(() => {
+    setLikedOverride(null);
+  }, [likedFromContext]);
 
   const contentRef = useRef<View>(null);
   const [isCapturing, setIsCapturing] = useState(false);
@@ -119,8 +130,14 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
 
   const onLikePress = useCallback(() => {
+    const willLike = !liked;
+    setLikedOverride(willLike);
     toggleFavorite(quote.id);
-  }, [quote.id, toggleFavorite]);
+    // Defer toast so it doesn't contend with the icon paint.
+    requestAnimationFrame(() => {
+      showToast(willLike ? strings.actions.liked : strings.actions.unliked);
+    });
+  }, [quote.id, liked, toggleFavorite]);
 
   const captureContent = useCallback(
     async (options: Parameters<typeof captureRef>[1]) => {
@@ -137,53 +154,65 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   );
 
   const onCopyPress = useCallback(async () => {
+    // Bump count immediately — capture/clipboard can take a beat on Home.
+    incrementCopyCount(quote.id);
     try {
       const base64 = await captureContent({
         format: 'png',
         quality: 1,
         result: 'base64',
       });
-      if (!base64) return;
+      if (!base64) {
+        decrementCopyCount(quote.id);
+        return;
+      }
       if (Platform.OS === 'android') {
         await NativeModules.ImageClipboard.copyBase64Image(base64);
       } else {
         Clipboard.setImage(base64);
       }
-      incrementCopyCount(quote.id);
       showToast(strings.actions.copied);
     } catch {
+      decrementCopyCount(quote.id);
       showToast(strings.actions.copyFailed);
     }
-  }, [quote.id, incrementCopyCount, captureContent]);
+  }, [quote.id, incrementCopyCount, decrementCopyCount, captureContent]);
 
   const onDownloadPress = useCallback(async () => {
+    incrementDownloadCount(quote.id);
     try {
-      const uri = await captureContent({
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
+      const base64 = await captureContent({
+        format: 'jpg',
+        quality: 0.92,
+        result: 'base64',
       });
-      if (!uri) return;
-      await CameraRoll.saveAsset(uri, { type: 'photo' });
-      incrementDownloadCount(quote.id);
+      if (!base64) {
+        decrementDownloadCount(quote.id);
+        return;
+      }
+      await downloadQuoteImage(base64, quote.id);
       showToast(strings.actions.downloaded);
     } catch {
+      decrementDownloadCount(quote.id);
       showToast(strings.actions.downloadFailed);
     }
-  }, [quote.id, incrementDownloadCount, captureContent]);
+  }, [
+    quote.id,
+    incrementDownloadCount,
+    decrementDownloadCount,
+    captureContent,
+  ]);
 
   const onSharePress = useCallback(async () => {
     try {
-      const uri = await captureContent({
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
+      const base64 = await captureContent({
+        format: 'jpg',
+        quality: 0.92,
+        result: 'base64',
       });
-      if (!uri) return;
-      await Share.open({
-        url: Platform.OS === 'android' ? `file://${uri}` : uri,
-        type: 'image/png',
-      });
+      if (!base64) return;
+      const didShare = await shareQuoteImage(base64, quote.id);
+      if (!didShare) return;
       incrementShareCount(quote.id);
       showToast(strings.actions.shared);
     } catch (e: any) {
@@ -260,14 +289,13 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   ];
 
   return (
-    <View
-      style={styles.card}
-      // Composite card once on the GPU so Android scroll stays smoother.
-      renderToHardwareTextureAndroid={Platform.OS === 'android'}>
+    <View style={styles.card}>
       <View
         ref={contentRef}
         style={[styles.captureArea, isCapturing && styles.captureAreaRounded]}
-        collapsable={false}>
+        collapsable={false}
+        // Texture only the quote body — keep the action bar live so counts update instantly.
+        renderToHardwareTextureAndroid={Platform.OS === 'android'}>
         <View pointerEvents="none" style={styles.decorLarge} />
         <View pointerEvents="none" style={styles.decorSmall} />
         <View style={styles.content}>

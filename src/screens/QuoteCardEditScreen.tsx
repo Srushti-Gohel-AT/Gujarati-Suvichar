@@ -18,7 +18,6 @@ import {
 import { FlatList } from 'react-native-gesture-handler';
 import type { ListRenderItem } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Share from 'react-native-share';
 import { captureRef } from 'react-native-view-shot';
 import {
   BackgroundSheet,
@@ -57,6 +56,7 @@ import type {
   AppliedBackground,
   QuoteTextAlign,
 } from '../types/quoteCardStyle';
+import { shareQuoteImage } from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -331,17 +331,15 @@ export function QuoteCardEditScreen() {
       // Let chrome (dash / badge / watermark) unmount before capture.
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      const uri = await captureRef(previewRef, {
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
+      const base64 = await captureRef(previewRef, {
+        format: 'jpg',
+        quality: 0.92,
+        result: 'base64',
       });
       setIsCapturing(false);
-      if (!uri) return;
-      await Share.open({
-        url: Platform.OS === 'android' ? `file://${uri}` : uri,
-        type: 'image/png',
-      });
+      if (!base64) return;
+      const didShare = await shareQuoteImage(base64, quoteId ?? 'edit');
+      if (!didShare) return;
       showToast(strings.actions.shared);
     } catch (e: unknown) {
       setIsCapturing(false);
@@ -349,7 +347,7 @@ export function QuoteCardEditScreen() {
       if (message.includes('User did not share')) return;
       showToast(strings.actions.shareFailed);
     }
-  }, []);
+  }, [quoteId]);
 
   const handleDiscard = useCallback(() => {
     navigation.goBack();
