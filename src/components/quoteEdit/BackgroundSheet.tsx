@@ -24,6 +24,8 @@ type BackgroundSheetProps = {
   selectedImageId: string | null;
   onSelectImage: (preset: ImagePreset) => void;
   onClose: () => void;
+  /** Quote-box background: solid colors only (no gradient/image tabs). */
+  colorOnly?: boolean;
 };
 
 export function BackgroundSheet({
@@ -37,6 +39,7 @@ export function BackgroundSheet({
   selectedImageId,
   onSelectImage,
   onClose,
+  colorOnly = false,
 }: BackgroundSheetProps) {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -47,36 +50,40 @@ export function BackgroundSheet({
     { key: 'image', label: strings.quoteEdit.imageTab },
   ];
 
+  const resolvedTab: BackgroundTab = colorOnly ? 'color' : activeTab;
+
   return (
     <EditToolSheet
       visible={visible}
       title={strings.quoteEdit.background}
       onClose={onClose}>
-      <View style={styles.segment}>
-        {tabs.map(item => {
-          const active = activeTab === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => {
-                if (item.key !== activeTab) {
-                  onTabChange(item.key);
-                }
-              }}
-              style={[styles.segmentItem, active && styles.segmentItemActive]}>
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  active && styles.segmentLabelActive,
-                ]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {colorOnly ? null : (
+        <View style={styles.segment}>
+          {tabs.map(item => {
+            const active = resolvedTab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  if (item.key !== activeTab) {
+                    onTabChange(item.key);
+                  }
+                }}
+                style={[styles.segmentItem, active && styles.segmentItemActive]}>
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    active && styles.segmentLabelActive,
+                  ]}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       <View style={styles.contentWrap}>
         <ScrollView
@@ -86,36 +93,42 @@ export function BackgroundSheet({
           {/* Keep panels mounted so tab switches don't remount / re-measure. */}
           <View
             style={
-              activeTab === 'color' ? styles.panelActive : styles.panelInactive
+              resolvedTab === 'color' ? styles.panelActive : styles.panelInactive
             }
-            pointerEvents={activeTab === 'color' ? 'auto' : 'none'}>
+            pointerEvents={resolvedTab === 'color' ? 'auto' : 'none'}>
             <ColorPalette
               selectedColor={selectedColor}
               onSelect={onSelectColor}
             />
           </View>
-          <View
-            style={
-              activeTab === 'gradient'
-                ? styles.panelActive
-                : styles.panelInactive
-            }
-            pointerEvents={activeTab === 'gradient' ? 'auto' : 'none'}>
-            <GradientPalette
-              selectedId={selectedGradientId}
-              onSelect={onSelectGradient}
-            />
-          </View>
-          <View
-            style={
-              activeTab === 'image' ? styles.panelActive : styles.panelInactive
-            }
-            pointerEvents={activeTab === 'image' ? 'auto' : 'none'}>
-            <ImagePalette
-              selectedId={selectedImageId}
-              onSelect={onSelectImage}
-            />
-          </View>
+          {colorOnly ? null : (
+            <>
+              <View
+                style={
+                  resolvedTab === 'gradient'
+                    ? styles.panelActive
+                    : styles.panelInactive
+                }
+                pointerEvents={resolvedTab === 'gradient' ? 'auto' : 'none'}>
+                <GradientPalette
+                  selectedId={selectedGradientId}
+                  onSelect={onSelectGradient}
+                />
+              </View>
+              <View
+                style={
+                  resolvedTab === 'image'
+                    ? styles.panelActive
+                    : styles.panelInactive
+                }
+                pointerEvents={resolvedTab === 'image' ? 'auto' : 'none'}>
+                <ImagePalette
+                  selectedId={selectedImageId}
+                  onSelect={onSelectImage}
+                />
+              </View>
+            </>
+          )}
         </ScrollView>
       </View>
     </EditToolSheet>

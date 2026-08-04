@@ -1,5 +1,23 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  Alert,
+  Platform,
+  Pressable,
+  Text,
+  useWindowDimensions,
+  View,
+  type FlatList as FlatListType,
+} from 'react-native';
+import { FlatList } from 'react-native-gesture-handler';
+import type { ListRenderItem } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import {
@@ -7,6 +25,7 @@ import {
   BorderColorSheet,
   EditSliderSheet,
   QuoteEditPreview,
+  TextColorSheet,
   liveEditPreviewStore,
 } from '../components/quoteEdit';
 import type { BackgroundTab } from '../components/quoteEdit';
@@ -14,12 +33,19 @@ import { RemoveWatermarkModal } from '../components/RemoveWatermarkModal';
 import {
   CloseIcon,
   ChevronLeftIcon,
+  EditAlignCenterIcon,
+  EditAlignLeftIcon,
+  EditAlignRightIcon,
   EditBackgroundIcon,
   EditBorderColorIcon,
   EditBorderThicknessIcon,
   EditCornerRadiusIcon,
+  EditLineSpacingIcon,
   EditRedoIcon,
   EditShareIcon,
+  EditTextBoldIcon,
+  EditTextColorIcon,
+  EditTextSizeIcon,
   EditUndoIcon,
 } from '../components/icons';
 import type { GradientPreset, ImagePreset } from '../data/editColorPalette';
@@ -27,7 +53,10 @@ import { POPULAR_QUOTES } from '../data/popularQuotes';
 import { strings } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { createThemedStyles, useTheme } from '../theme';
-import type { AppliedBackground } from '../types/quoteCardStyle';
+import type {
+  AppliedBackground,
+  QuoteTextAlign,
+} from '../types/quoteCardStyle';
 import { shareQuoteImage } from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
@@ -35,17 +64,63 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 
-type EditTool =
+type CardEditTool =
   | 'background'
   | 'borderColor'
   | 'borderThickness'
-  | 'cornerThickness'
-  | null;
+  | 'cornerThickness';
+
+type TextEditTool =
+  | 'textSize'
+  | 'textColor'
+  | 'bold'
+  | 'alignment'
+  | 'lineSpacing';
+
+type EditTool = CardEditTool | TextEditTool | null;
+
+type ToolbarToolItem = {
+  key: Exclude<EditTool, null>;
+  label: string;
+  icon: ReactNode;
+};
+
+const TEXT_TOOLS: TextEditTool[] = [
+  'textSize',
+  'textColor',
+  'bold',
+  'alignment',
+  'lineSpacing',
+];
+
+const ALIGNMENT_CYCLE: QuoteTextAlign[] = ['left', 'center', 'right'];
+
+function nextTextAlign(current: QuoteTextAlign): QuoteTextAlign {
+  const index = ALIGNMENT_CYCLE.indexOf(current);
+  return ALIGNMENT_CYCLE[(index + 1) % ALIGNMENT_CYCLE.length];
+}
+
+function isTextTool(tool: Exclude<EditTool, null>): tool is TextEditTool {
+  return (TEXT_TOOLS as string[]).includes(tool);
+}
 
 type EditSnapshot = {
   backgroundColor: string;
   sheetBackgroundTab: BackgroundTab;
   appliedBackground: AppliedBackground;
+  textColor: string;
+  fontSizePx: number;
+  isBold: boolean;
+  textAlign: QuoteTextAlign;
+  lineHeightPx: number;
+  quoteBoxBackgroundColor: string;
+  quoteBoxSheetBackgroundTab: BackgroundTab;
+  quoteBoxBackground: AppliedBackground | null;
+  quoteBoxBorderColor: string;
+  quoteBoxBorderWidthPx: number;
+  quoteBoxCornerRadiusPercent: number;
+  /** False = dashed edit chrome; true after user edits border color/thickness. */
+  quoteBoxBorderSolid: boolean;
   borderColor: string;
   borderWidthPx: number;
   cornerRadiusPercent: number;
@@ -54,16 +129,34 @@ type EditSnapshot = {
 type RootNavigation = StackNavigationProp<RootStackParamList, 'QuoteCardEdit'>;
 type EditRoute = RouteProp<RootStackParamList, 'QuoteCardEdit'>;
 
+function appliedBackgroundKey(bg: AppliedBackground | null): string {
+  if (!bg) {
+    return 'none';
+  }
+  if (bg.kind === 'color') {
+    return `c:${bg.color}`;
+  }
+  if (bg.kind === 'gradient') {
+    return `g:${bg.preset.id}`;
+  }
+  return `i:${bg.preset.id}`;
+}
+
 function snapshotKey(snapshot: EditSnapshot): string {
-  const bg =
-    snapshot.appliedBackground.kind === 'color'
-      ? `c:${snapshot.appliedBackground.color}`
-      : snapshot.appliedBackground.kind === 'gradient'
-        ? `g:${snapshot.appliedBackground.preset.id}`
-        : `i:${snapshot.appliedBackground.preset.id}`;
   return [
-    bg,
+    appliedBackgroundKey(snapshot.appliedBackground),
     snapshot.backgroundColor,
+    snapshot.textColor,
+    snapshot.fontSizePx,
+    snapshot.isBold ? '1' : '0',
+    snapshot.textAlign,
+    snapshot.lineHeightPx,
+    appliedBackgroundKey(snapshot.quoteBoxBackground),
+    snapshot.quoteBoxBackgroundColor,
+    snapshot.quoteBoxBorderColor,
+    snapshot.quoteBoxBorderWidthPx,
+    snapshot.quoteBoxCornerRadiusPercent,
+    snapshot.quoteBoxBorderSolid ? '1' : '0',
     snapshot.borderColor,
     snapshot.borderWidthPx,
     snapshot.cornerRadiusPercent,
@@ -77,6 +170,7 @@ export function QuoteCardEditScreen() {
   const navigation = useNavigation<RootNavigation>();
   const route = useRoute<EditRoute>();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
   const quoteId = route.params?.quoteId;
@@ -100,6 +194,18 @@ export function QuoteCardEditScreen() {
       backgroundColor: fallbackColor,
       sheetBackgroundTab: 'color',
       appliedBackground: { kind: 'color', color: fallbackColor },
+      textColor: layout.defaultTextColor,
+      fontSizePx: layout.defaultFontSizePx,
+      isBold: false,
+      textAlign: 'center',
+      lineHeightPx: layout.defaultLineHeightPx,
+      quoteBoxBackgroundColor: layout.defaultQuoteBoxBorderColor,
+      quoteBoxSheetBackgroundTab: 'color',
+      quoteBoxBackground: null,
+      quoteBoxBorderColor: layout.defaultQuoteBoxBorderColor,
+      quoteBoxBorderWidthPx: layout.defaultQuoteBoxBorderWidthPx,
+      quoteBoxCornerRadiusPercent: layout.defaultQuoteBoxCornerRadiusPercent,
+      quoteBoxBorderSolid: false,
       borderColor: layout.defaultBorderColor,
       borderWidthPx: layout.defaultBorderWidthPx,
       cornerRadiusPercent: layout.defaultCornerRadiusPercent,
@@ -114,13 +220,28 @@ export function QuoteCardEditScreen() {
     future: [] as EditSnapshot[],
   }));
   const [activeTool, setActiveTool] = useState<EditTool>(null);
+  const [isTextEditing, setIsTextEditing] = useState(false);
   const [showWatermark, setShowWatermark] = useState(true);
   const [watermarkModalVisible, setWatermarkModalVisible] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   /** True while a slider is dragging — marks dirty without re-rendering every frame. */
   const [sliderLive, setSliderLive] = useState(false);
 
+  /** 4 bg tools: full space-around gap; text tools: tighter gap for scrolling. */
+  const toolbarSpacing = useMemo(() => {
+    const itemWidth = layout.toolbarItemWidth;
+    const referenceCount = 4;
+    const freeSpace = Math.max(0, windowWidth - referenceCount * itemWidth);
+    const fullGap = freeSpace / referenceCount;
+    return {
+      edgeInset: freeSpace / (referenceCount * 2),
+      itemGap: isTextEditing ? fullGap * 0.65 : fullGap,
+      itemWidth,
+    };
+  }, [isTextEditing, layout.toolbarItemWidth, windowWidth]);
+
   const previewRef = useRef<View>(null);
+  const toolbarListRef = useRef<FlatListType<ToolbarToolItem>>(null);
   const present = history.present;
   const isDirty =
     snapshotKey(present) !== baselineKeyRef.current || sliderLive;
@@ -232,6 +353,41 @@ export function QuoteCardEditScreen() {
   const handleDiscard = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
+
+  const allowLeaveRef = useRef(false);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', e => {
+      if (allowLeaveRef.current || !isDirty) {
+        return;
+      }
+
+      e.preventDefault();
+
+      Alert.alert(
+        strings.quoteEdit.discardConfirmTitle,
+        strings.quoteEdit.discardConfirmMessage,
+        [
+          {
+            text: strings.quoteEdit.discardConfirmNo,
+            style: 'cancel',
+          },
+          {
+            text: strings.quoteEdit.discardConfirmYes,
+            style: 'destructive',
+            onPress: () => {
+              allowLeaveRef.current = true;
+              liveEditPreviewStore.clear();
+              setSliderLive(false);
+              navigation.dispatch(e.data.action);
+            },
+          },
+        ],
+      );
+    });
+
+    return unsubscribe;
+  }, [navigation, isDirty]);
 
   const handleSave = useCallback(() => {
     // Confirm edits on this screen only — stay here so the user can share.
@@ -443,9 +599,35 @@ export function QuoteCardEditScreen() {
     : '';
   const quoteText = plainText ? `"${plainText}"` : '';
 
-  const toggleTool = useCallback((tool: Exclude<EditTool, null>) => {
-    setActiveTool(current => (current === tool ? null : tool));
-  }, []);
+  const toggleTool = useCallback(
+    (tool: Exclude<EditTool, null>) => {
+      if (tool === 'bold') {
+        commitSnapshot(prev => ({
+          ...prev,
+          isBold: !prev.isBold,
+        }));
+        return;
+      }
+      if (tool === 'alignment') {
+        commitSnapshot(prev => ({
+          ...prev,
+          textAlign: nextTextAlign(prev.textAlign),
+        }));
+        return;
+      }
+      if (
+        isTextTool(tool) &&
+        tool !== 'textColor' &&
+        tool !== 'textSize' &&
+        tool !== 'lineSpacing'
+      ) {
+        showToast(strings.quoteEdit.comingSoon);
+        return;
+      }
+      setActiveTool(current => (current === tool ? null : tool));
+    },
+    [commitSnapshot],
+  );
 
   const closeSheet = useCallback(() => {
     liveEditPreviewStore.clear();
@@ -453,8 +635,22 @@ export function QuoteCardEditScreen() {
     setActiveTool(null);
   }, []);
 
+  const handleEditTextPress = useCallback(() => {
+    closeSheet();
+    setIsTextEditing(current => !current);
+  }, [closeSheet]);
+
   const handleSelectColor = useCallback(
     (color: string) => {
+      if (isTextEditing) {
+        commitSnapshot(prev => ({
+          ...prev,
+          quoteBoxBackgroundColor: color,
+          quoteBoxSheetBackgroundTab: 'color',
+          quoteBoxBackground: { kind: 'color', color },
+        }));
+        return;
+      }
       commitSnapshot(prev => ({
         ...prev,
         backgroundColor: color,
@@ -462,29 +658,35 @@ export function QuoteCardEditScreen() {
         appliedBackground: { kind: 'color', color },
       }));
     },
-    [commitSnapshot],
+    [commitSnapshot, isTextEditing],
   );
 
   const handleSelectGradient = useCallback(
     (preset: GradientPreset) => {
+      if (isTextEditing) {
+        return;
+      }
       commitSnapshot(prev => ({
         ...prev,
         sheetBackgroundTab: 'gradient',
         appliedBackground: { kind: 'gradient', preset },
       }));
     },
-    [commitSnapshot],
+    [commitSnapshot, isTextEditing],
   );
 
   const handleSelectImage = useCallback(
     (preset: ImagePreset) => {
+      if (isTextEditing) {
+        return;
+      }
       commitSnapshot(prev => ({
         ...prev,
         sheetBackgroundTab: 'image',
         appliedBackground: { kind: 'image', preset },
       }));
     },
-    [commitSnapshot],
+    [commitSnapshot, isTextEditing],
   );
 
   const isDark = theme.scheme === 'dark';
@@ -492,48 +694,167 @@ export function QuoteCardEditScreen() {
     ? 'rgba(101, 178, 255, 1)'
     : layout.toolbarIconColor;
 
-  const tools = [
-    {
-      key: 'background' as const,
-      label: strings.quoteEdit.background,
-      icon: (
-        <EditBackgroundIcon
-          color={toolbarIconColor}
-          size={layout.toolbarIconSize}
-        />
-      ),
+  const tools = useMemo((): ToolbarToolItem[] => {
+    const AlignIcon =
+      present.textAlign === 'left'
+        ? EditAlignLeftIcon
+        : present.textAlign === 'right'
+          ? EditAlignRightIcon
+          : EditAlignCenterIcon;
+
+    const textTools: ToolbarToolItem[] = [
+      {
+        key: 'textSize',
+        label: strings.quoteEdit.textSize,
+        icon: (
+          <EditTextSizeIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'textColor',
+        label: strings.quoteEdit.textColor,
+        icon: (
+          <EditTextColorIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'bold',
+        label: strings.quoteEdit.bold,
+        icon: (
+          <EditTextBoldIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'alignment',
+        label: strings.quoteEdit.alignment,
+        icon: (
+          <AlignIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'lineSpacing',
+        label: strings.quoteEdit.lineSpacing,
+        icon: (
+          <EditLineSpacingIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+    ];
+
+    const cardTools: ToolbarToolItem[] = [
+      {
+        key: 'background',
+        label: strings.quoteEdit.background,
+        icon: (
+          <EditBackgroundIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'borderColor',
+        label: strings.quoteEdit.borderColor,
+        icon: (
+          <EditBorderColorIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'borderThickness',
+        label: strings.quoteEdit.borderThickness,
+        icon: (
+          <EditBorderThicknessIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+      {
+        key: 'cornerThickness',
+        label: strings.quoteEdit.cornerThickness,
+        icon: (
+          <EditCornerRadiusIcon
+            color={toolbarIconColor}
+            size={layout.toolbarIconSize}
+          />
+        ),
+      },
+    ];
+
+    return isTextEditing ? [...textTools, ...cardTools] : cardTools;
+  }, [
+    isTextEditing,
+    layout.toolbarIconSize,
+    present.textAlign,
+    toolbarIconColor,
+  ]);
+
+  // Text-mode toolbar can be scrolled; reset when returning to the 4 bg tools.
+  useEffect(() => {
+    if (!isTextEditing) {
+      toolbarListRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  }, [isTextEditing, tools.length]);
+
+  const renderToolItem = useCallback<ListRenderItem<ToolbarToolItem>>(
+    ({ item, index }) => {
+      const active =
+        item.key === 'bold'
+          ? present.isBold
+          : activeTool === item.key;
+      const isLast = index === tools.length - 1;
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={item.label}
+          accessibilityState={{ selected: active }}
+          onPress={() => toggleTool(item.key)}
+          style={({ pressed }) => [
+            styles.toolItem,
+            !isLast && { marginRight: toolbarSpacing.itemGap },
+            pressed && styles.toolPressed,
+          ]}>
+          <View
+            style={[
+              styles.toolIconCircle,
+              active && styles.toolIconCircleActive,
+            ]}>
+            {item.icon}
+          </View>
+          <Text
+            style={[styles.toolLabel, active && styles.toolLabelActive]}
+            numberOfLines={1}>
+            {item.label}
+          </Text>
+        </Pressable>
+      );
     },
-    {
-      key: 'borderColor' as const,
-      label: strings.quoteEdit.borderColor,
-      icon: (
-        <EditBorderColorIcon
-          color={toolbarIconColor}
-          size={layout.toolbarIconSize}
-        />
-      ),
-    },
-    {
-      key: 'borderThickness' as const,
-      label: strings.quoteEdit.borderThickness,
-      icon: (
-        <EditBorderThicknessIcon
-          color={toolbarIconColor}
-          size={layout.toolbarIconSize}
-        />
-      ),
-    },
-    {
-      key: 'cornerThickness' as const,
-      label: strings.quoteEdit.cornerThickness,
-      icon: (
-        <EditCornerRadiusIcon
-          color={toolbarIconColor}
-          size={layout.toolbarIconSize}
-        />
-      ),
-    },
-  ];
+    [
+      activeTool,
+      present.isBold,
+      styles,
+      toggleTool,
+      toolbarSpacing.itemGap,
+      tools.length,
+    ],
+  );
 
   if (!quote) {
     return (
@@ -543,7 +864,8 @@ export function QuoteCardEditScreen() {
     );
   }
 
-  const { appliedBackground, borderColor } = present;
+  const { appliedBackground, borderColor, textColor } = present;
+  const quoteBoxBg = present.quoteBoxBackground;
 
   return (
     <View style={styles.container}>
@@ -552,11 +874,23 @@ export function QuoteCardEditScreen() {
           ref={previewRef}
           quoteText={quoteText}
           appliedBackground={appliedBackground}
+          textColor={textColor}
+          fontSizePx={present.fontSizePx}
+          isBold={present.isBold}
+          textAlign={present.textAlign}
+          lineHeightPx={present.lineHeightPx}
+          quoteBoxBackground={quoteBoxBg}
+          quoteBoxBorderColor={present.quoteBoxBorderColor}
+          quoteBoxBorderWidthPx={present.quoteBoxBorderWidthPx}
+          quoteBoxCornerRadiusPercent={present.quoteBoxCornerRadiusPercent}
+          quoteBoxBorderSolid={present.quoteBoxBorderSolid}
           borderColor={borderColor}
           borderWidthPx={present.borderWidthPx}
           cornerRadiusPercent={present.cornerRadiusPercent}
           isCapturing={isCapturing}
+          isTextEditing={isTextEditing}
           showWatermark={showWatermark}
+          onEditTextPress={handleEditTextPress}
           onHideWatermark={() => setWatermarkModalVisible(true)}
           onPreviewWidth={onPreviewLayout}
         />
@@ -574,67 +908,178 @@ export function QuoteCardEditScreen() {
       <View
         style={[
           styles.toolbar,
-          { paddingBottom: layout.toolbarPaddingBottom + insets.bottom },
+          {
+            width: windowWidth,
+            paddingBottom: layout.toolbarPaddingBottom + insets.bottom,
+          },
         ]}>
-        {tools.map(tool => {
-          const active = activeTool === tool.key;
-          return (
-            <Pressable
-              key={tool.key}
-              accessibilityRole="button"
-              accessibilityLabel={tool.label}
-              accessibilityState={{ selected: active }}
-              onPress={() => toggleTool(tool.key)}
-              style={({ pressed }) => [
-                styles.toolItem,
-                pressed && styles.toolPressed,
-              ]}>
-              <View
-                style={[
-                  styles.toolIconCircle,
-                  active && styles.toolIconCircleActive,
-                ]}>
-                {tool.icon}
-              </View>
-              <Text
-                style={[styles.toolLabel, active && styles.toolLabelActive]}
-                numberOfLines={1}>
-                {tool.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <FlatList
+          key={isTextEditing ? 'text-tools' : 'card-tools'}
+          ref={toolbarListRef}
+          horizontal
+          data={tools}
+          keyExtractor={item => item.key}
+          renderItem={renderToolItem}
+          extraData={`${activeTool}:${present.isBold}:${present.textAlign}`}
+          style={{ width: windowWidth }}
+          contentContainerStyle={{
+            paddingHorizontal: toolbarSpacing.edgeInset,
+          }}
+          showsHorizontalScrollIndicator={false}
+          bounces={tools.length > 4}
+          scrollEnabled={tools.length > 4}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+          overScrollMode="always"
+          initialNumToRender={9}
+          windowSize={5}
+        />
       </View>
 
       <BackgroundSheet
         visible={activeTool === 'background'}
-        activeTab={present.sheetBackgroundTab}
+        colorOnly={isTextEditing}
+        activeTab={
+          isTextEditing
+            ? 'color'
+            : present.sheetBackgroundTab
+        }
         onTabChange={tab =>
           setHistory(current => ({
             ...current,
-            present: { ...current.present, sheetBackgroundTab: tab },
+            present: isTextEditing
+              ? { ...current.present, quoteBoxSheetBackgroundTab: 'color' }
+              : { ...current.present, sheetBackgroundTab: tab },
           }))
         }
-        selectedColor={present.backgroundColor}
+        selectedColor={
+          isTextEditing
+            ? present.quoteBoxBackgroundColor
+            : present.backgroundColor
+        }
         onSelectColor={handleSelectColor}
         selectedGradientId={
-          appliedBackground.kind === 'gradient'
-            ? appliedBackground.preset.id
-            : null
+          isTextEditing
+            ? null
+            : appliedBackground.kind === 'gradient'
+              ? appliedBackground.preset.id
+              : null
         }
         onSelectGradient={handleSelectGradient}
         selectedImageId={
-          appliedBackground.kind === 'image'
-            ? appliedBackground.preset.id
-            : null
+          isTextEditing
+            ? null
+            : appliedBackground.kind === 'image'
+              ? appliedBackground.preset.id
+              : null
         }
         onSelectImage={handleSelectImage}
         onClose={closeSheet}
       />
+      <TextColorSheet
+        visible={activeTool === 'textColor'}
+        selectedColor={textColor}
+        onSelectColor={color => {
+          commitSnapshot(prev => ({
+            ...prev,
+            textColor: color,
+          }));
+        }}
+        onClose={closeSheet}
+      />
+      <EditSliderSheet
+        visible={activeTool === 'textSize'}
+        title={strings.quoteEdit.textSize}
+        value={present.fontSizePx}
+        minimumValue={layout.minFontSizePx}
+        maximumValue={layout.maxFontSizePx}
+        step={1}
+        formatValue={v => `${Math.round(v)}px`}
+        onSlidingStart={() => setSliderLive(true)}
+        onValueChange={value => {
+          // Size alone used to leave committed lineHeight stuck, so spacing
+          // looked tighter when growing and looser when shrinking mid-drag.
+          const multiplier =
+            present.fontSizePx > 0
+              ? Math.round(
+                  (present.lineHeightPx / present.fontSizePx) * 10,
+                ) / 10
+              : layout.defaultLineHeightMultiplier;
+          liveEditPreviewStore.setFontSizeWithLineHeight(
+            value,
+            Math.round(value * multiplier),
+          );
+        }}
+        onSlidingComplete={value => {
+          const nextFontSize = Math.round(value);
+          const multiplier =
+            present.fontSizePx > 0
+              ? Math.round(
+                  (present.lineHeightPx / present.fontSizePx) * 10,
+                ) / 10
+              : layout.defaultLineHeightMultiplier;
+          commitCoalesced(
+            {
+              fontSizePx: nextFontSize,
+              lineHeightPx: Math.round(nextFontSize * multiplier),
+            },
+            ['fontSizePx', 'lineHeightPx'],
+          );
+          liveEditPreviewStore.clear();
+          setSliderLive(false);
+        }}
+        onClose={closeSheet}
+      />
+      <EditSliderSheet
+        visible={activeTool === 'lineSpacing'}
+        title={strings.quoteEdit.lineSpacing}
+        value={
+          present.fontSizePx > 0
+            ? Math.round(
+                (present.lineHeightPx / present.fontSizePx) * 10,
+              ) / 10
+            : layout.defaultLineHeightMultiplier
+        }
+        minimumValue={layout.minLineHeightMultiplier}
+        maximumValue={layout.maxLineHeightMultiplier}
+        step={0.1}
+        formatValue={v => (Math.round(v * 10) / 10).toFixed(1)}
+        onSlidingStart={() => setSliderLive(true)}
+        onValueChange={multiplier => {
+          liveEditPreviewStore.setLineHeightPx(
+            Math.round(multiplier * present.fontSizePx),
+          );
+        }}
+        onSlidingComplete={multiplier => {
+          commitCoalesced(
+            {
+              lineHeightPx: Math.round(multiplier * present.fontSizePx),
+            },
+            ['lineHeightPx'],
+          );
+          liveEditPreviewStore.clear();
+          setSliderLive(false);
+        }}
+        onClose={closeSheet}
+      />
       <BorderColorSheet
         visible={activeTool === 'borderColor'}
-        selectedColor={borderColor}
+        selectedColor={
+          isTextEditing ? present.quoteBoxBorderColor : borderColor
+        }
         onSelectColor={color => {
+          if (isTextEditing) {
+            commitSnapshot(prev => ({
+              ...prev,
+              quoteBoxBorderColor: color,
+              quoteBoxBorderWidthPx:
+                prev.quoteBoxBorderWidthPx === 0
+                  ? 2
+                  : prev.quoteBoxBorderWidthPx,
+              quoteBoxBorderSolid: true,
+            }));
+            return;
+          }
           commitSnapshot(prev => ({
             ...prev,
             borderColor: color,
@@ -646,17 +1091,35 @@ export function QuoteCardEditScreen() {
       <EditSliderSheet
         visible={activeTool === 'borderThickness'}
         title={strings.quoteEdit.borderThickness}
-        value={present.borderWidthPx}
+        value={
+          isTextEditing
+            ? present.quoteBoxBorderWidthPx
+            : present.borderWidthPx
+        }
         minimumValue={0}
         maximumValue={layout.maxBorderWidthPx}
         step={1}
         formatValue={v => `${Math.round(v)}px`}
         onSlidingStart={() => setSliderLive(true)}
-        onValueChange={liveEditPreviewStore.setBorderWidthPx}
+        onValueChange={
+          isTextEditing
+            ? liveEditPreviewStore.setQuoteBoxBorderWidthPx
+            : liveEditPreviewStore.setBorderWidthPx
+        }
         onSlidingComplete={value => {
-          commitCoalesced({ borderWidthPx: Math.round(value) }, [
-            'borderWidthPx',
-          ]);
+          if (isTextEditing) {
+            commitCoalesced(
+              {
+                quoteBoxBorderWidthPx: Math.round(value),
+                quoteBoxBorderSolid: true,
+              },
+              ['quoteBoxBorderWidthPx', 'quoteBoxBorderSolid'],
+            );
+          } else {
+            commitCoalesced({ borderWidthPx: Math.round(value) }, [
+              'borderWidthPx',
+            ]);
+          }
           liveEditPreviewStore.clear();
           setSliderLive(false);
         }}
@@ -665,17 +1128,32 @@ export function QuoteCardEditScreen() {
       <EditSliderSheet
         visible={activeTool === 'cornerThickness'}
         title={strings.quoteEdit.cornerThickness}
-        value={present.cornerRadiusPercent}
+        value={
+          isTextEditing
+            ? present.quoteBoxCornerRadiusPercent
+            : present.cornerRadiusPercent
+        }
         minimumValue={0}
         maximumValue={100}
         step={1}
         formatValue={v => `${Math.round(v)}%`}
         onSlidingStart={() => setSliderLive(true)}
-        onValueChange={liveEditPreviewStore.setCornerRadiusPercent}
+        onValueChange={
+          isTextEditing
+            ? liveEditPreviewStore.setQuoteBoxCornerRadiusPercent
+            : liveEditPreviewStore.setCornerRadiusPercent
+        }
         onSlidingComplete={value => {
-          commitCoalesced({ cornerRadiusPercent: Math.round(value) }, [
-            'cornerRadiusPercent',
-          ]);
+          if (isTextEditing) {
+            commitCoalesced(
+              { quoteBoxCornerRadiusPercent: Math.round(value) },
+              ['quoteBoxCornerRadiusPercent'],
+            );
+          } else {
+            commitCoalesced({ cornerRadiusPercent: Math.round(value) }, [
+              'cornerRadiusPercent',
+            ]);
+          }
           liveEditPreviewStore.clear();
           setSliderLive(false);
         }}
@@ -702,9 +1180,9 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       alignItems: 'center',
     },
     toolbar: {
-      flexDirection: 'row',
-      justifyContent: 'space-around',
-      alignItems: 'flex-start',
+      width: '100%',
+      zIndex: 20,
+      elevation: 8,
       backgroundColor: isDark ? 'rgba(17, 17, 17, 1)' : t.colors.surface,
       borderTopWidth: 1,
       borderTopColor: isDark
@@ -712,11 +1190,16 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
         : layout.toolbarBorderColor,
       paddingTop: layout.toolbarPaddingTop,
     },
+    toolbarContent: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+    },
     toolItem: {
       width: layout.toolbarItemWidth,
       minHeight: layout.toolbarItemHeight,
       alignItems: 'center',
       gap: layout.toolbarItemGap,
+      flexShrink: 0,
     },
     toolPressed: {
       opacity: 0.7,

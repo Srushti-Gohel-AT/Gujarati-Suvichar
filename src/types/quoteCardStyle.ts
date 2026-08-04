@@ -10,8 +10,22 @@ export type QuoteBackgroundStyle =
   | { kind: 'gradient'; gradientId: string }
   | { kind: 'image'; imageId: string };
 
+export type QuoteTextAlign = 'left' | 'center' | 'right';
+
 export type QuoteCardStyle = {
   background: QuoteBackgroundStyle;
+  textColor: string;
+  fontSizePx: number;
+  isBold: boolean;
+  textAlign: QuoteTextAlign;
+  lineHeightPx: number;
+  /** Solid fill under the quote box; null = transparent. Gradients/images are card-only. */
+  quoteBoxBackground: QuoteBackgroundStyle | null;
+  quoteBoxBorderColor: string;
+  quoteBoxBorderWidthPx: number;
+  quoteBoxCornerRadiusPercent: number;
+  /** False until the user edits quote-box border color or thickness. */
+  quoteBoxBorderSolid?: boolean;
   borderColor: string;
   borderWidthPx: number;
   cornerRadiusPercent: number;

@@ -4,7 +4,7 @@ import { Slider } from '@miblanchard/react-native-slider';
 import { createThemedStyles, useTheme } from '../../theme';
 
 const BUBBLE_HEIGHT = 26;
-const BUBBLE_WIDTH = 48;
+const BUBBLE_WIDTH = 52;
 
 type EditSliderProps = {
   value: number;
@@ -41,7 +41,17 @@ function snapToStep(
   if (step <= 0) {
     return ranged;
   }
-  return clamp(Math.round(ranged / step) * step, minimumValue, maximumValue);
+  const snapped =
+    Math.round((ranged - minimumValue) / step) * step + minimumValue;
+  // Avoid float noise for decimal steps (e.g. 0.1 → 1.5).
+  const decimals = String(step).includes('.')
+    ? String(step).split('.')[1]?.length ?? 0
+    : 0;
+  return clamp(
+    Number(snapped.toFixed(decimals)),
+    minimumValue,
+    maximumValue,
+  );
 }
 
 export function EditSlider({
