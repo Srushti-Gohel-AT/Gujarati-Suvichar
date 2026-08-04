@@ -20,8 +20,10 @@ type FavoritesContextValue = {
   toggleFavorite: (id: string) => void;
   copyCounts: Readonly<Record<string, number>>;
   incrementCopyCount: (id: string) => void;
+  decrementCopyCount: (id: string) => void;
   downloadCounts: Readonly<Record<string, number>>;
   incrementDownloadCount: (id: string) => void;
+  decrementDownloadCount: (id: string) => void;
   shareCounts: Readonly<Record<string, number>>;
   incrementShareCount: (id: string) => void;
 };
@@ -33,6 +35,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [copyCounts, setCopyCounts] = useState<Record<string, number>>({});
   const [downloadCounts, setDownloadCounts] = useState<Record<string, number>>({});
   const [shareCounts, setShareCounts] = useState<Record<string, number>>({});
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -62,6 +65,8 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // Storage unavailable -- start empty.
+      } finally {
+        setHydrated(true);
       }
     })();
   }, []);
@@ -76,42 +81,64 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       } else {
         next.add(id);
       }
-      AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify([...next])).catch(
-        () => {},
-      );
       return next;
     });
   }, []);
 
-  const incrementCopyCount = useCallback((id: string) => {
-    setCopyCounts(prev => {
-      const next = { ...prev, [id]: (prev[id] ?? 0) + 1 };
-      AsyncStorage.setItem(COPY_COUNTS_KEY, JSON.stringify(next)).catch(
-        () => {},
-      );
-      return next;
-    });
-  }, []);
+  // Persist favorites after paint so like/unlike UI isn't blocked by storage.
+  useEffect(() => {
+    if (!hydrated) return;
+    AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify([...ids])).catch(
+      () => {},
+    );
+  }, [ids, hydrated]);
 
-  const incrementDownloadCount = useCallback((id: string) => {
-    setDownloadCounts(prev => {
-      const next = { ...prev, [id]: (prev[id] ?? 0) + 1 };
-      AsyncStorage.setItem(DOWNLOAD_COUNTS_KEY, JSON.stringify(next)).catch(
-        () => {},
-      );
-      return next;
-    });
-  }, []);
+  const bumpCount = useCallback(
+    (
+      key: string,
+      setCounts: typeof setCopyCounts,
+      id: string,
+      delta: number,
+    ) => {
+      setCounts(prev => {
+        const nextVal = Math.max(0, (prev[id] ?? 0) + delta);
+        const next = { ...prev };
+        if (nextVal === 0) {
+          delete next[id];
+        } else {
+          next[id] = nextVal;
+        }
+        AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
+        return next;
+      });
+    },
+    [],
+  );
 
-  const incrementShareCount = useCallback((id: string) => {
-    setShareCounts(prev => {
-      const next = { ...prev, [id]: (prev[id] ?? 0) + 1 };
-      AsyncStorage.setItem(SHARE_COUNTS_KEY, JSON.stringify(next)).catch(
-        () => {},
-      );
-      return next;
-    });
-  }, []);
+  const incrementCopyCount = useCallback(
+    (id: string) => bumpCount(COPY_COUNTS_KEY, setCopyCounts, id, 1),
+    [bumpCount],
+  );
+
+  const decrementCopyCount = useCallback(
+    (id: string) => bumpCount(COPY_COUNTS_KEY, setCopyCounts, id, -1),
+    [bumpCount],
+  );
+
+  const incrementDownloadCount = useCallback(
+    (id: string) => bumpCount(DOWNLOAD_COUNTS_KEY, setDownloadCounts, id, 1),
+    [bumpCount],
+  );
+
+  const decrementDownloadCount = useCallback(
+    (id: string) => bumpCount(DOWNLOAD_COUNTS_KEY, setDownloadCounts, id, -1),
+    [bumpCount],
+  );
+
+  const incrementShareCount = useCallback(
+    (id: string) => bumpCount(SHARE_COUNTS_KEY, setShareCounts, id, 1),
+    [bumpCount],
+  );
 
   const value = useMemo<FavoritesContextValue>(
     () => ({
@@ -120,12 +147,26 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       toggleFavorite,
       copyCounts,
       incrementCopyCount,
+      decrementCopyCount,
       downloadCounts,
       incrementDownloadCount,
+      decrementDownloadCount,
       shareCounts,
       incrementShareCount,
     }),
-    [ids, isFavorite, toggleFavorite, copyCounts, incrementCopyCount, downloadCounts, incrementDownloadCount, shareCounts, incrementShareCount],
+    [
+      ids,
+      isFavorite,
+      toggleFavorite,
+      copyCounts,
+      incrementCopyCount,
+      decrementCopyCount,
+      downloadCounts,
+      incrementDownloadCount,
+      decrementDownloadCount,
+      shareCounts,
+      incrementShareCount,
+    ],
   );
 
   return (

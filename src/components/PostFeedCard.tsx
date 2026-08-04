@@ -1,6 +1,5 @@
-import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
   NativeModules,
@@ -10,12 +9,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import Share from 'react-native-share';
 import { captureRef } from 'react-native-view-shot';
 import { useFavorites } from '../context/FavoritesContext';
 import type { PostFeedItem } from '../data/postFeed';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
+import {
+  downloadQuoteImage,
+  shareQuoteImage,
+} from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import {
   QuoteCopyIcon,
@@ -47,22 +49,40 @@ export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardPro
     toggleFavorite,
     copyCounts,
     incrementCopyCount,
+    decrementCopyCount,
     downloadCounts,
     incrementDownloadCount,
+    decrementDownloadCount,
     shareCounts,
     incrementShareCount,
   } = useFavorites();
-  const liked = isFavorite(post.id);
+  const likedFromContext = isFavorite(post.id);
+  const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
+  const liked = likedOverride ?? likedFromContext;
+
+  useEffect(() => {
+    setLikedOverride(null);
+  }, [likedFromContext]);
+
   const imageRef = useRef<View>(null);
   const [cardWidth, setCardWidth] = useState(0);
 
   const onLikePress = useCallback(() => {
+    const willLike = !liked;
+    setLikedOverride(willLike);
     toggleFavorite(post.id);
-  }, [post.id, toggleFavorite]);
+    requestAnimationFrame(() => {
+      showToast(willLike ? strings.actions.liked : strings.actions.unliked);
+    });
+  }, [post.id, liked, toggleFavorite]);
 
   const onCopyPress = useCallback(async () => {
+    incrementCopyCount(post.id);
     try {
-      if (!imageRef.current) return;
+      if (!imageRef.current) {
+        decrementCopyCount(post.id);
+        return;
+      }
       const base64 = await captureRef(imageRef, {
         format: 'png',
         quality: 1,
@@ -73,41 +93,43 @@ export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardPro
       } else {
         Clipboard.setImage(base64);
       }
-      incrementCopyCount(post.id);
       showToast(strings.actions.copied);
     } catch {
+      decrementCopyCount(post.id);
       showToast(strings.actions.copyFailed);
     }
-  }, [post.id, incrementCopyCount]);
+  }, [post.id, incrementCopyCount, decrementCopyCount]);
 
   const onDownloadPress = useCallback(async () => {
+    incrementDownloadCount(post.id);
     try {
-      if (!imageRef.current) return;
-      const uri = await captureRef(imageRef, {
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
+      if (!imageRef.current) {
+        decrementDownloadCount(post.id);
+        return;
+      }
+      const base64 = await captureRef(imageRef, {
+        format: 'jpg',
+        quality: 0.92,
+        result: 'base64',
       });
-      await CameraRoll.saveAsset(uri, { type: 'photo' });
-      incrementDownloadCount(post.id);
+      await downloadQuoteImage(base64, post.id);
       showToast(strings.actions.downloaded);
     } catch {
+      decrementDownloadCount(post.id);
       showToast(strings.actions.downloadFailed);
     }
-  }, [post.id, incrementDownloadCount]);
+  }, [post.id, incrementDownloadCount, decrementDownloadCount]);
 
   const onSharePress = useCallback(async () => {
     try {
       if (!imageRef.current) return;
-      const uri = await captureRef(imageRef, {
-        format: 'png',
-        quality: 1,
-        result: 'tmpfile',
+      const base64 = await captureRef(imageRef, {
+        format: 'jpg',
+        quality: 0.92,
+        result: 'base64',
       });
-      await Share.open({
-        url: Platform.OS === 'android' ? `file://${uri}` : uri,
-        type: 'image/png',
-      });
+      const didShare = await shareQuoteImage(base64, post.id);
+      if (!didShare) return;
       incrementShareCount(post.id);
       showToast(strings.actions.shared);
     } catch (e: any) {
