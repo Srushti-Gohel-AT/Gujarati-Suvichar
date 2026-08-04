@@ -211,7 +211,8 @@ export const componentTokens = {
     maxFontSizePx: 48,
     /** Line spacing is a multiplier of font size (bubble shows e.g. 1.5). */
     defaultLineHeightMultiplier: 1.5,
-    minLineHeightMultiplier: 1,
+    /** Below ~1.2, Anek Gujarati matras clip on Android Text line boxes. */
+    minLineHeightMultiplier: 1.2,
     maxLineHeightMultiplier: 3,
     defaultLineHeightPx: 30,
     minLineHeightPx: 16,

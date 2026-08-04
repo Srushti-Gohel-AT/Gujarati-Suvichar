@@ -70,6 +70,14 @@ export const liveEditPreviewStore = {
     state = { ...state, lineHeightPx: value };
     emit();
   },
+  /** Keep font size + line height in lockstep so spacing doesn't jump while dragging size. */
+  setFontSizeWithLineHeight(fontSizePx: number, lineHeightPx: number) {
+    if (state.fontSizePx === fontSizePx && state.lineHeightPx === lineHeightPx) {
+      return;
+    }
+    state = { ...state, fontSizePx, lineHeightPx };
+    emit();
+  },
   setQuoteBoxBorderWidthPx(value: number | null) {
     if (state.quoteBoxBorderWidthPx === value) {
       return;

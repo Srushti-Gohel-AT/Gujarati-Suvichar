@@ -962,12 +962,27 @@ export function QuoteCardEditScreen() {
         step={1}
         formatValue={v => `${Math.round(v)}px`}
         onSlidingStart={() => setSliderLive(true)}
-        onValueChange={liveEditPreviewStore.setFontSizePx}
+        onValueChange={value => {
+          // Size alone used to leave committed lineHeight stuck, so spacing
+          // looked tighter when growing and looser when shrinking mid-drag.
+          const multiplier =
+            present.fontSizePx > 0
+              ? Math.round(
+                  (present.lineHeightPx / present.fontSizePx) * 10,
+                ) / 10
+              : layout.defaultLineHeightMultiplier;
+          liveEditPreviewStore.setFontSizeWithLineHeight(
+            value,
+            Math.round(value * multiplier),
+          );
+        }}
         onSlidingComplete={value => {
           const nextFontSize = Math.round(value);
           const multiplier =
             present.fontSizePx > 0
-              ? present.lineHeightPx / present.fontSizePx
+              ? Math.round(
+                  (present.lineHeightPx / present.fontSizePx) * 10,
+                ) / 10
               : layout.defaultLineHeightMultiplier;
           commitCoalesced(
             {
@@ -986,7 +1001,9 @@ export function QuoteCardEditScreen() {
         title={strings.quoteEdit.lineSpacing}
         value={
           present.fontSizePx > 0
-            ? present.lineHeightPx / present.fontSizePx
+            ? Math.round(
+                (present.lineHeightPx / present.fontSizePx) * 10,
+              ) / 10
             : layout.defaultLineHeightMultiplier
         }
         minimumValue={layout.minLineHeightMultiplier}

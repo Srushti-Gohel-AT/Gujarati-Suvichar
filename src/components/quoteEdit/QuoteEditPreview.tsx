@@ -181,7 +181,9 @@ export const QuoteEditPreview = memo(
                     borderRadius: quoteBoxCornerRadius,
                     borderWidth: solidBorderWidth,
                     borderColor: quoteBoxBorderColor,
-                    overflow: 'hidden',
+                    // Visible so Anek Gujarati matras that paint above the
+                    // first baseline aren't clipped by the rounded box.
+                    overflow: 'visible',
                   },
                 ]}>
                 {quoteBoxBackground?.kind === 'color' ? (
@@ -234,7 +236,11 @@ export const QuoteEditPreview = memo(
                       {
                         color: textColor,
                         fontSize: fontSizePx,
-                        lineHeight: lineHeightPx,
+                        // Anek Gujarati matras paint above the em box; Android
+                        // clips glyphs to lineHeight, so add headroom on top of
+                        // the user-controlled spacing (keeps slider feel, stops cuts).
+                        lineHeight:
+                          lineHeightPx + Math.ceil(fontSizePx * 0.3),
                         textAlign,
                       },
                     ]}>
