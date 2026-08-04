@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Alert,
   Platform,
   Pressable,
   Text,
@@ -352,6 +353,41 @@ export function QuoteCardEditScreen() {
   const handleDiscard = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
+
+  const allowLeaveRef = useRef(false);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', e => {
+      if (allowLeaveRef.current || !isDirty) {
+        return;
+      }
+
+      e.preventDefault();
+
+      Alert.alert(
+        strings.quoteEdit.discardConfirmTitle,
+        strings.quoteEdit.discardConfirmMessage,
+        [
+          {
+            text: strings.quoteEdit.discardConfirmNo,
+            style: 'cancel',
+          },
+          {
+            text: strings.quoteEdit.discardConfirmYes,
+            style: 'destructive',
+            onPress: () => {
+              allowLeaveRef.current = true;
+              liveEditPreviewStore.clear();
+              setSliderLive(false);
+              navigation.dispatch(e.data.action);
+            },
+          },
+        ],
+      );
+    });
+
+    return unsubscribe;
+  }, [navigation, isDirty]);
 
   const handleSave = useCallback(() => {
     // Confirm edits on this screen only — stay here so the user can share.
