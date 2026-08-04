@@ -10,6 +10,15 @@ import {
   View,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
+import {
+  contentParams,
+  logFeedCopied,
+  logFeedDownloaded,
+  logFeedFavorited,
+  logFeedShared,
+  logFeedUnfavorited,
+  type AnalyticsScreen,
+} from '../analytics';
 import { useFavorites } from '../context/FavoritesContext';
 import type { PostFeedItem } from '../data/postFeed';
 import { strings } from '../i18n';
@@ -29,6 +38,8 @@ import {
 
 type PostFeedCardProps = {
   post: PostFeedItem;
+  analyticsScreen?: AnalyticsScreen;
+  analyticsCategory?: string;
 };
 
 type ActionItem = {
@@ -39,7 +50,11 @@ type ActionItem = {
   onPress?: () => void;
 };
 
-export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardProps) {
+export const PostFeedCard = memo(function PostFeedCard({
+  post,
+  analyticsScreen = 'feed',
+  analyticsCategory,
+}: PostFeedCardProps) {
   const { theme } = useTheme();
   const actionBar = theme.components.homePopularQuote;
   const cardHeight = theme.components.postFeed.cardHeight;
@@ -67,14 +82,22 @@ export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardPro
   const imageRef = useRef<View>(null);
   const [cardWidth, setCardWidth] = useState(0);
 
+  const analytics = useCallback(
+    () => contentParams(post.id, analyticsScreen, analyticsCategory),
+    [post.id, analyticsScreen, analyticsCategory],
+  );
+
   const onLikePress = useCallback(() => {
     const willLike = !liked;
     setLikedOverride(willLike);
     toggleFavorite(post.id);
+    void (willLike
+      ? logFeedFavorited(analytics())
+      : logFeedUnfavorited(analytics()));
     requestAnimationFrame(() => {
       showToast(willLike ? strings.actions.liked : strings.actions.unliked);
     });
-  }, [post.id, liked, toggleFavorite]);
+  }, [post.id, liked, toggleFavorite, analytics]);
 
   const onCopyPress = useCallback(async () => {
     incrementCopyCount(post.id);
@@ -93,12 +116,13 @@ export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardPro
       } else {
         Clipboard.setImage(base64);
       }
+      void logFeedCopied(analytics());
       showToast(strings.actions.copied);
     } catch {
       decrementCopyCount(post.id);
       showToast(strings.actions.copyFailed);
     }
-  }, [post.id, incrementCopyCount, decrementCopyCount]);
+  }, [post.id, incrementCopyCount, decrementCopyCount, analytics]);
 
   const onDownloadPress = useCallback(async () => {
     incrementDownloadCount(post.id);
@@ -113,12 +137,13 @@ export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardPro
         result: 'base64',
       });
       await downloadQuoteImage(base64, post.id);
+      void logFeedDownloaded(analytics());
       showToast(strings.actions.downloaded);
     } catch {
       decrementDownloadCount(post.id);
       showToast(strings.actions.downloadFailed);
     }
-  }, [post.id, incrementDownloadCount, decrementDownloadCount]);
+  }, [post.id, incrementDownloadCount, decrementDownloadCount, analytics]);
 
   const onSharePress = useCallback(async () => {
     try {
@@ -131,12 +156,13 @@ export const PostFeedCard = memo(function PostFeedCard({ post }: PostFeedCardPro
       const didShare = await shareQuoteImage(base64, post.id);
       if (!didShare) return;
       incrementShareCount(post.id);
+      void logFeedShared(analytics());
       showToast(strings.actions.shared);
     } catch (e: any) {
       if (e?.message?.includes?.('User did not share')) return;
       showToast(strings.actions.shareFailed);
     }
-  }, [post.id, incrementShareCount]);
+  }, [post.id, incrementShareCount, analytics]);
 
   const actions: ActionItem[] = [
     {

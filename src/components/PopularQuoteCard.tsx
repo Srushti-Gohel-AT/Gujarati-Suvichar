@@ -11,6 +11,16 @@ import {
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import type { QuotePost } from '../api/posts';
+import {
+  contentParams,
+  logPostCopied,
+  logPostDownloaded,
+  logPostEditStarted,
+  logPostFavorited,
+  logPostShared,
+  logPostUnfavorited,
+  type AnalyticsScreen,
+} from '../analytics';
 import { useFavorites } from '../context/FavoritesContext';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { strings } from '../i18n';
@@ -33,6 +43,8 @@ import {
 type PopularQuoteCardProps = {
   quote: QuotePost;
   backgroundColor?: string;
+  analyticsScreen?: AnalyticsScreen;
+  analyticsCategory?: string;
 };
 
 type ActionItem = {
@@ -99,6 +111,8 @@ function ActionBarBackground({
 export const PopularQuoteCard = memo(function PopularQuoteCard({
   quote,
   backgroundColor,
+  analyticsScreen = 'home',
+  analyticsCategory,
 }: PopularQuoteCardProps) {
   const { theme } = useTheme();
   const layout = theme.components.homePopularQuote;
@@ -129,15 +143,23 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   const cardBg =
     backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
 
+  const analytics = useCallback(
+    () => contentParams(quote.id, analyticsScreen, analyticsCategory),
+    [quote.id, analyticsScreen, analyticsCategory],
+  );
+
   const onLikePress = useCallback(() => {
     const willLike = !liked;
     setLikedOverride(willLike);
     toggleFavorite(quote.id);
+    void (willLike
+      ? logPostFavorited(analytics())
+      : logPostUnfavorited(analytics()));
     // Defer toast so it doesn't contend with the icon paint.
     requestAnimationFrame(() => {
       showToast(willLike ? strings.actions.liked : strings.actions.unliked);
     });
-  }, [quote.id, liked, toggleFavorite]);
+  }, [quote.id, liked, toggleFavorite, analytics]);
 
   const captureContent = useCallback(
     async (options: Parameters<typeof captureRef>[1]) => {
@@ -171,12 +193,19 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
       } else {
         Clipboard.setImage(base64);
       }
+      void logPostCopied(analytics());
       showToast(strings.actions.copied);
     } catch {
       decrementCopyCount(quote.id);
       showToast(strings.actions.copyFailed);
     }
-  }, [quote.id, incrementCopyCount, decrementCopyCount, captureContent]);
+  }, [
+    quote.id,
+    incrementCopyCount,
+    decrementCopyCount,
+    captureContent,
+    analytics,
+  ]);
 
   const onDownloadPress = useCallback(async () => {
     incrementDownloadCount(quote.id);
@@ -191,6 +220,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
         return;
       }
       await downloadQuoteImage(base64, quote.id);
+      void logPostDownloaded(analytics());
       showToast(strings.actions.downloaded);
     } catch {
       decrementDownloadCount(quote.id);
@@ -201,6 +231,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     incrementDownloadCount,
     decrementDownloadCount,
     captureContent,
+    analytics,
   ]);
 
   const onSharePress = useCallback(async () => {
@@ -214,12 +245,34 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
       const didShare = await shareQuoteImage(base64, quote.id);
       if (!didShare) return;
       incrementShareCount(quote.id);
+      void logPostShared(analytics());
       showToast(strings.actions.shared);
     } catch (e: any) {
       if (e?.message?.includes?.('User did not share')) return;
       showToast(strings.actions.shareFailed);
     }
-  }, [quote.id, incrementShareCount, captureContent]);
+  }, [quote.id, incrementShareCount, captureContent, analytics]);
+
+  const onEditPress = useCallback(() => {
+    void logPostEditStarted(analytics());
+    navigateToRootScreen('QuoteCardEdit', {
+      quoteId: quote.id,
+      backgroundColor: cardBg,
+      analyticsScreen:
+        analyticsScreen === 'home' ||
+        analyticsScreen === 'category_quotes' ||
+        analyticsScreen === 'favorites'
+          ? analyticsScreen
+          : 'home',
+      analyticsCategory,
+    });
+  }, [
+    analytics,
+    quote.id,
+    cardBg,
+    analyticsScreen,
+    analyticsCategory,
+  ]);
 
   const styles = useMemo(
     () => createCardStyles(theme, cardBg),
@@ -305,12 +358,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Edit quote"
-        onPress={() =>
-          navigateToRootScreen('QuoteCardEdit', {
-            quoteId: quote.id,
-            backgroundColor: cardBg,
-          })
-        }
+        onPress={onEditPress}
         style={({ pressed }) => [
           styles.editButton,
           pressed && styles.editButtonPressed,

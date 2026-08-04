@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Share, Text, View } from 'react-native';
+import { logAppRatingClick, logAppShare } from '../analytics';
 import { SettingsRow } from '../components/SettingsRow';
 import { SettingsToggle } from '../components/SettingsToggle';
 import {
@@ -22,13 +23,21 @@ export function SettingsScreen() {
 
   const handleShare = async () => {
     try {
-      await Share.share({
+      const result = await Share.share({
         message: `${strings.settings.shareMessage}\n${getPlayStoreShareUrl()}`,
         title: strings.settings.shareTitle,
       });
+      if (result.action === Share.sharedAction) {
+        void logAppShare();
+      }
     } catch {
       // User dismissed share sheet
     }
+  };
+
+  const handleRate = () => {
+    void logAppRatingClick();
+    void openPlayStore();
   };
 
   return (
@@ -72,7 +81,7 @@ export function SettingsScreen() {
               />
             }
             rightElement={<ChevronRightIcon color={theme.colors.textMuted} />}
-            onPress={openPlayStore}
+            onPress={handleRate}
           />
         </View>
       </View>

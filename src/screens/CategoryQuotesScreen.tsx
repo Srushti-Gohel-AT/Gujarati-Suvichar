@@ -10,7 +10,7 @@ import { createThemedStyles, useTheme } from '../theme';
 type Props = StackScreenProps<RootStackParamList, 'CategoryQuotes'>;
 
 export function CategoryQuotesScreen({ route }: Props) {
-  const { subcategoryId } = route.params;
+  const { subcategoryId, subcategoryName } = route.params;
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
@@ -36,6 +36,8 @@ export function CategoryQuotesScreen({ route }: Props) {
             <PopularQuoteCard
               key={quote.id}
               quote={quote}
+              analyticsScreen="category_quotes"
+              analyticsCategory={subcategoryName}
               backgroundColor={
                 theme.components.homePopularQuote.cardBackgrounds[
                   index %

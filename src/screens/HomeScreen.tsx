@@ -45,6 +45,8 @@ export function HomeScreen() {
         ) : null}
         <PopularQuoteCard
           quote={item}
+          analyticsScreen="home"
+          analyticsCategory="popular"
           backgroundColor={cardBackgrounds[index % cardBackgrounds.length]}
         />
       </View>

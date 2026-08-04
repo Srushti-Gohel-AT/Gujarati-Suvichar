@@ -42,6 +42,8 @@ export function LikedQuotesScreen() {
         return (
           <PopularQuoteCard
             quote={item.data}
+            analyticsScreen="favorites"
+            analyticsCategory="favorites"
             backgroundColor={
               theme.components.homePopularQuote.cardBackgrounds[
                 originalIndex %
@@ -51,7 +53,13 @@ export function LikedQuotesScreen() {
           />
         );
       }
-      return <PostFeedCard post={item.data} />;
+      return (
+        <PostFeedCard
+          post={item.data}
+          analyticsScreen="favorites"
+          analyticsCategory="favorites"
+        />
+      );
     },
     [theme],
   );
