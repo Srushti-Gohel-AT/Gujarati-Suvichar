@@ -60,6 +60,11 @@ import type {
 import { shareQuoteImage } from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
+import {
+  contentParams,
+  logPostEditShared,
+  logRemoveWatermark,
+} from '../analytics';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
@@ -175,6 +180,18 @@ export function QuoteCardEditScreen() {
 
   const quoteId = route.params?.quoteId;
   const initialBackground = route.params?.backgroundColor;
+  const analyticsCategory = route.params?.analyticsCategory;
+  const sourceAnalyticsScreen = route.params?.analyticsScreen;
+
+  const editAnalytics = useCallback(
+    () =>
+      contentParams(
+        quoteId ?? 'edit',
+        'quote_edit',
+        analyticsCategory ?? sourceAnalyticsScreen ?? 'none',
+      ),
+    [quoteId, analyticsCategory, sourceAnalyticsScreen],
+  );
 
   const quote = useMemo(
     () =>
@@ -341,6 +358,7 @@ export function QuoteCardEditScreen() {
       if (!base64) return;
       const didShare = await shareQuoteImage(base64, quoteId ?? 'edit');
       if (!didShare) return;
+      void logPostEditShared(editAnalytics());
       showToast(strings.actions.shared);
     } catch (e: unknown) {
       setIsCapturing(false);
@@ -348,7 +366,7 @@ export function QuoteCardEditScreen() {
       if (message.includes('User did not share')) return;
       showToast(strings.actions.shareFailed);
     }
-  }, [quoteId]);
+  }, [quoteId, editAnalytics]);
 
   const handleDiscard = useCallback(() => {
     navigation.goBack();
@@ -891,7 +909,10 @@ export function QuoteCardEditScreen() {
           isTextEditing={isTextEditing}
           showWatermark={showWatermark}
           onEditTextPress={handleEditTextPress}
-          onHideWatermark={() => setWatermarkModalVisible(true)}
+          onHideWatermark={() => {
+            void logRemoveWatermark(editAnalytics(), 'dismiss_tap');
+            setWatermarkModalVisible(true);
+          }}
           onPreviewWidth={onPreviewLayout}
         />
       </View>
@@ -902,6 +923,7 @@ export function QuoteCardEditScreen() {
         onWatchAd={() => {
           setShowWatermark(false);
           setWatermarkModalVisible(false);
+          void logRemoveWatermark(editAnalytics(), 'reward_success');
         }}
       />
 

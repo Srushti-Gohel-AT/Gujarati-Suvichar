@@ -40,7 +40,11 @@ export function PostsScreen() {
             <ReferralBanner variantIndex={Math.floor(index / 6) - 1} />
           </View>
         ) : null}
-        <PostFeedCard post={item} />
+        <PostFeedCard
+          post={item}
+          analyticsScreen="feed"
+          analyticsCategory="feed"
+        />
       </View>
     ),
     [styles],

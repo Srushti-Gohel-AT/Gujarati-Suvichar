@@ -1,7 +1,14 @@
 export type RootStackParamList = {
   Main: undefined;
   LikedQuotes: undefined;
-  QuoteCardEdit: { quoteId: string; backgroundColor?: string };
+  QuoteCardEdit: {
+    quoteId: string;
+    backgroundColor?: string;
+    /** Analytics: source screen that opened edit. */
+    analyticsScreen?: 'home' | 'category_quotes' | 'favorites';
+    /** Analytics: category / subcategory label when known. */
+    analyticsCategory?: string;
+  };
   Subcategories: {
     categoryId: string;
     categoryName: string;
