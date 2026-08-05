@@ -1,4 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
+import { API_BASE_URL } from './config';
 
 export type Subcategory = {
   id: string;
@@ -16,6 +17,86 @@ export type Category = {
   blurImage?: ImageSourcePropType;
   subcategory?: Subcategory[];
 };
+
+type ApiCategoryImage = {
+  attachmentId?: number;
+  imageUrl?: string;
+  post_title?: string;
+  post_type?: string;
+};
+
+type ApiSubcategory = {
+  id: string | number;
+  subcategoryName: string;
+  image?: ApiCategoryImage;
+};
+
+type ApiCategory = {
+  id: string | number;
+  categoryName: string;
+  image?: ApiCategoryImage;
+  subcategory?: ApiSubcategory[];
+};
+
+type GetCategoryResponse = {
+  status: number;
+  ver?: string;
+  message?: string;
+  data?: ApiCategory[];
+};
+
+const CATEGORIES_ENDPOINT = `${API_BASE_URL}/getCategory.php`;
+
+function toImageSource(
+  image?: ApiCategoryImage,
+): ImageSourcePropType | undefined {
+  const url = image?.imageUrl?.trim();
+  if (!url) {
+    return undefined;
+  }
+
+  // Encode non-ASCII path segments (common in Gujarati asset filenames).
+  return { uri: encodeURI(url) };
+}
+
+function mapSubcategory(item: ApiSubcategory): Subcategory {
+  return {
+    id: String(item.id),
+    subcategoryName: item.subcategoryName,
+    image: toImageSource(item.image),
+  };
+}
+
+function mapCategory(item: ApiCategory): Category {
+  return {
+    id: String(item.id),
+    categoryName: item.categoryName,
+    image: toImageSource(item.image),
+    subcategory: item.subcategory?.map(mapSubcategory),
+  };
+}
+
+/** Fetches the full category tree from getCategory.php. */
+export async function fetchCategories(): Promise<Category[]> {
+  const response = await fetch(CATEGORIES_ENDPOINT, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Categories request failed (${response.status})`);
+  }
+
+  const payload = (await response.json()) as GetCategoryResponse;
+
+  if (payload.status !== 1 || !Array.isArray(payload.data)) {
+    throw new Error(payload.message || 'Failed to load categories');
+  }
+
+  return payload.data.map(mapCategory);
+}
 
 /** Home strip only shows categories that have a cover image. */
 export function getHomeCategories(categories: Category[]): Category[] {

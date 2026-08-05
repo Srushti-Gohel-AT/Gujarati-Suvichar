@@ -1,12 +1,13 @@
 import type { StackScreenProps } from '@react-navigation/stack';
 import { useCallback, useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { getSubcategoriesByCategoryId } from '../api/categories';
 import {
   CategoryImageGrid,
   type CategoryGridItem,
 } from '../components/CategoryImageGrid';
-import { CATEGORIES } from '../data/categories';
+import { CategoryGridSkeleton } from '../components/CategoryGridSkeleton';
+import { useCategories } from '../context/CategoriesContext';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import type { RootStackParamList } from '../navigation/types';
@@ -18,10 +19,11 @@ export function SubcategoriesScreen({ route }: Props) {
   const { categoryId } = route.params;
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
+  const { categories, status, refetch } = useCategories();
 
   const subcategories = useMemo(
-    () => getSubcategoriesByCategoryId(CATEGORIES, categoryId),
-    [categoryId],
+    () => getSubcategoriesByCategoryId(categories, categoryId),
+    [categories, categoryId],
   );
 
   const items = useMemo(
@@ -41,6 +43,33 @@ export function SubcategoriesScreen({ route }: Props) {
       subcategoryName: item.title,
     });
   }, []);
+
+  if (status === 'loading') {
+    return <CategoryGridSkeleton count={6} />;
+  }
+
+  if (status === 'error') {
+    return (
+      <View style={styles.container}>
+        <View style={styles.stateCenter}>
+          <Text style={styles.stateText}>
+            {strings.screens.subcategories.loadError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={refetch}
+            style={({ pressed }) => [
+              styles.retryButton,
+              pressed && styles.retryButtonPressed,
+            ]}>
+            <Text style={styles.retryText}>
+              {strings.screens.subcategories.retry}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -76,10 +105,31 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingTop: t.spacing.xxl,
       alignItems: 'center',
     },
+    stateCenter: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: t.spacing.xl,
+      gap: t.spacing.md,
+    },
     stateText: {
       ...t.typography.body,
       color: t.colors.textSecondary,
       textAlign: 'center',
+    },
+    retryButton: {
+      paddingHorizontal: t.spacing.lg,
+      paddingVertical: t.spacing.sm,
+      borderRadius: t.radii.md,
+      backgroundColor: t.colors.primary,
+    },
+    retryButtonPressed: {
+      opacity: 0.8,
+    },
+    retryText: {
+      ...t.typography.body,
+      color: t.colors.onPrimary,
+      fontWeight: '600',
     },
   }));
 }

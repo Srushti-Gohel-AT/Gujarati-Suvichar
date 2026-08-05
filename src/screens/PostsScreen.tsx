@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import {
   FlatList,
   Image,
@@ -9,9 +9,10 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import { getHomeCategories, type Category } from '../api/categories';
+import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
 import { PostFeedCard } from '../components/PostFeedCard';
 import { ReferralBanner } from '../components/ReferralBanner';
-import { CATEGORIES } from '../data/categories';
+import { useCategories } from '../context/CategoriesContext';
 import { POST_FEED_DATA, type PostFeedItem } from '../data/postFeed';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
@@ -20,8 +21,13 @@ import { createThemedStyles, useTheme } from '../theme';
 export function PostsScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
+  const { categories: allCategories, status: categoriesStatus } =
+    useCategories();
 
-  const categories = useMemo(() => getHomeCategories(CATEGORIES), []);
+  const categories = useMemo(
+    () => getHomeCategories(allCategories),
+    [allCategories],
+  );
 
   const openSubcategories = useCallback((category: Category) => {
     navigateToRootScreen('Subcategories', {
@@ -50,55 +56,68 @@ export function PostsScreen() {
     [styles],
   );
 
-  const listHeader = useMemo(
-    () => (
-      <View style={styles.categoriesSection}>
-        {categories.length === 0 ? (
-          <View style={styles.stateRow}>
-            <Text style={styles.stateText}>
-              {strings.screens.home.categoriesEmpty}
-            </Text>
-          </View>
-        ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.listContainer}
-            contentContainerStyle={styles.listContent}
-            nestedScrollEnabled
-            directionalLockEnabled>
-            {categories.map(item => {
-              if (!item.image) {
-                return null;
-              }
+  const listHeader = useMemo(() => {
+    let categoriesContent: ReactNode;
 
-              return (
-                <Pressable
-                  key={String(item.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={item.categoryName}
-                  onPress={() => openSubcategories(item)}
-                  style={({ pressed }) => [
-                    styles.categoryItem,
-                    pressed && styles.categoryItemPressed,
-                  ]}>
-                  <Image
-                    source={item.image}
-                    style={styles.categoryImage}
-                    resizeMode="cover"
-                  />
-                  <Text style={styles.categoryLabel} numberOfLines={2}>
-                    {item.categoryName}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        )}
-      </View>
-    ),
-    [categories, openSubcategories, styles],
-  );
+    if (categoriesStatus === 'loading') {
+      categoriesContent = <HomeCategoriesSkeleton />;
+    } else if (categoriesStatus === 'error') {
+      categoriesContent = (
+        <View style={styles.stateRow}>
+          <Text style={styles.stateText}>
+            {strings.screens.home.categoriesError}
+          </Text>
+        </View>
+      );
+    } else if (categories.length === 0) {
+      categoriesContent = (
+        <View style={styles.stateRow}>
+          <Text style={styles.stateText}>
+            {strings.screens.home.categoriesEmpty}
+          </Text>
+        </View>
+      );
+    } else {
+      categoriesContent = (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.listContainer}
+          contentContainerStyle={styles.listContent}
+          nestedScrollEnabled
+          directionalLockEnabled>
+          {categories.map(item => {
+            if (!item.image) {
+              return null;
+            }
+
+            return (
+              <Pressable
+                key={String(item.id)}
+                accessibilityRole="button"
+                accessibilityLabel={item.categoryName}
+                onPress={() => openSubcategories(item)}
+                style={({ pressed }) => [
+                  styles.categoryItem,
+                  pressed && styles.categoryItemPressed,
+                ]}>
+                <Image
+                  source={item.image}
+                  style={styles.categoryImage}
+                  resizeMode="cover"
+                />
+                <Text style={styles.categoryLabel} numberOfLines={2}>
+                  {item.categoryName}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      );
+    }
+
+    return <View style={styles.categoriesSection}>{categoriesContent}</View>;
+  }, [categories, categoriesStatus, openSubcategories, styles]);
 
   return (
     <FlatList

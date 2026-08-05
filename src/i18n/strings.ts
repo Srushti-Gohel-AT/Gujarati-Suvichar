@@ -23,11 +23,13 @@ export const strings = {
       subtitle: 'Browse quote categories',
       searchPlaceholder: 'શોધો...',
       loadError: 'શ્રેણીઓ લોડ થઈ શકી નહીં',
+      retry: 'ફરી પ્રયાસ કરો',
       empty: 'કોઈ શ્રેણી ઉપલબ્ધ નથી',
       filterEmpty: 'કોઈ પરિણામ મળ્યું નથી',
     },
     subcategories: {
       loadError: 'ઉપશ્રેણીઓ લોડ થઈ શકી નહીં',
+      retry: 'ફરી પ્રયાસ કરો',
       empty: 'કોઈ ઉપશ્રેણી ઉપલબ્ધ નથી',
     },
     categoryQuotes: {

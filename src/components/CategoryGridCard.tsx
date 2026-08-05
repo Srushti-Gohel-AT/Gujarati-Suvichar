@@ -1,5 +1,5 @@
 import { BlurView } from '@react-native-community/blur';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Image,
   type ImageSourcePropType,
@@ -10,11 +10,17 @@ import {
   View,
 } from 'react-native';
 import { createThemedStyles, useTheme } from '../theme';
+import {
+  getImageUri,
+  isCategoryCoverWarmed,
+  markCategoryCoverWarmed,
+} from '../utils/categoryOverlayBlur';
+import { SkeletonBone } from './SkeletonBone';
 
 type CategoryGridCardProps = {
   title: string;
   imageSource?: ImageSourcePropType;
-  /** Pre-blurred variant of imageSource — no runtime blur cost/flash on Android. */
+  /** Pre-blurred variant of imageSource — used for the Android grid card overlay when present. */
   blurImageSource?: ImageSourcePropType;
   onPress?: () => void;
   /** Real measured card box, shared from CategoryImageGrid — starts as a window-size estimate, corrected by onLayout. */
@@ -37,10 +43,25 @@ export const CategoryGridCard = memo(function CategoryGridCard({
   const { categoryGrid } = theme.components;
   const { tabBar } = theme.colors;
   const styles = useMemo(() => createCardStyles(theme), [theme]);
-  // Overlay press feedback (not opacity): opacity on a rounded clipped card
-  // shows the underlay as an edge ring, and a stuck press looks like a blink
-  // when Categories is revealed again after go-back.
   const [isPressed, setIsPressed] = useState(false);
+
+  const coverUri = getImageUri(imageSource);
+  const hasRemoteCover = Boolean(coverUri);
+
+  const [coverReady, setCoverReady] = useState(() => {
+    if (!hasRemoteCover) {
+      return true;
+    }
+    return isCategoryCoverWarmed(coverUri);
+  });
+
+  useEffect(() => {
+    if (!hasRemoteCover) {
+      setCoverReady(true);
+      return;
+    }
+    setCoverReady(isCategoryCoverWarmed(coverUri));
+  }, [coverUri, hasRemoteCover]);
 
   const handlePressIn = useCallback(() => {
     if (onPress) {
@@ -57,29 +78,70 @@ export const CategoryGridCard = memo(function CategoryGridCard({
     onPress?.();
   }, [onPress]);
 
-  // Match the screen surface — never the light skeleton gray. During the
-  // horizontal push/pop transform Android briefly samples the card underlay
-  // along the rounded left edge; #C8C8C8 reads as a white border glitch in
-  // dark theme (and on every visible card, including Subcategories).
+  const handleCoverLoad = useCallback(() => {
+    markCategoryCoverWarmed(coverUri);
+    setCoverReady(true);
+  }, [coverUri]);
+
   const cardUnderlay = imageSource
     ? theme.colors.surface
     : categoryGrid.fallbackBackground;
 
+  const usePreblurredAndroid =
+    Platform.OS === 'android' && Boolean(blurImageSource);
+
+  // Per-card skeleton until the remote cover is ready — avoids blank cells
+  // while other cards already have images.
+  if (hasRemoteCover && !coverReady) {
+    return (
+      <View
+        collapsable={false}
+        style={[
+          styles.cardClip,
+          {
+            aspectRatio: categoryGrid.cardAspectRatio,
+            borderRadius: categoryGrid.cardRadius,
+            backgroundColor: theme.colors.surface,
+          },
+        ]}
+        onLayout={
+          Platform.OS === 'android' && onMeasureSize
+            ? event =>
+                onMeasureSize(
+                  event.nativeEvent.layout.width,
+                  event.nativeEvent.layout.height,
+                )
+            : undefined
+        }>
+        <SkeletonBone
+          borderRadius={categoryGrid.cardRadius}
+          style={styles.skeleton}
+        />
+        <Image
+          source={imageSource}
+          style={styles.hiddenLoader}
+          resizeMode="cover"
+          resizeMethod="resize"
+          fadeDuration={0}
+          onLoad={handleCoverLoad}
+          onLoadEnd={handleCoverLoad}
+        />
+      </View>
+    );
+  }
+
   return (
     <View
       collapsable={false}
-      // Rasterize once so the parent screen's slide transform doesn't
-      // re-composite overflow+radius and flash a light left edge.
       shouldRasterizeIOS
-      renderToHardwareTextureAndroid
+      // BlurView needs a live layer — hardware texture freezes/skips frost.
+      renderToHardwareTextureAndroid={usePreblurredAndroid}
       style={[
         styles.cardClip,
         {
           aspectRatio: categoryGrid.cardAspectRatio,
           borderRadius: categoryGrid.cardRadius,
           backgroundColor: cardUnderlay,
-          // Transparent border forces Android to build a real clip path for
-          // overflow:hidden + borderRadius (unreliable without it).
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: 'transparent',
         },
@@ -110,6 +172,7 @@ export const CategoryGridCard = memo(function CategoryGridCard({
               { borderRadius: categoryGrid.cardRadius },
             ]}
             resizeMode="cover"
+            resizeMethod="resize"
             fadeDuration={0}
           />
         ) : (
@@ -120,6 +183,7 @@ export const CategoryGridCard = memo(function CategoryGridCard({
             ]}
           />
         )}
+
         <View
           style={[
             styles.overlay,
@@ -132,30 +196,24 @@ export const CategoryGridCard = memo(function CategoryGridCard({
               borderBottomRightRadius: categoryGrid.cardRadius,
             },
           ]}>
-          {Platform.OS === 'ios' ? (
-            <BlurView
-              style={StyleSheet.absoluteFill}
-              blurType={tabBar.blurType}
-              blurAmount={categoryGrid.overlayBlurAmountIos}
-              reducedTransparencyFallbackColor={categoryGrid.overlayTint}
-            />
-          ) : blurImageSource && cardWidth > 0 && cardHeight > 0 ? (
-            // Android: a real BlurView here re-snapshots on every scroll frame and
-            // is what caused the jank, and Image's runtime blurRadius still shows a
-            // flash of the sharp image before its async blur postprocessor kicks
-            // in. This is a pre-blurred asset (see src/assets/categories) — a
-            // normal image decode, so it's cheap AND shows blurred immediately.
-            // Explicit width/height (not a left:0/right:0 stretch) matching the
-            // real card exactly, bottom-anchored, so the overlay's overflow:hidden
-            // clips it down to exactly the bottom slice of the real photo.
+          {usePreblurredAndroid && cardWidth > 0 && cardHeight > 0 ? (
             <Image
               source={blurImageSource}
               resizeMode="cover"
+              resizeMethod="resize"
               fadeDuration={0}
               style={[
                 styles.overlayBlurImage,
                 { width: cardWidth, height: cardHeight },
               ]}
+            />
+          ) : imageSource ? (
+            <BlurView
+              style={StyleSheet.absoluteFill}
+              blurType={tabBar.blurType}
+              blurAmount={categoryGrid.overlayBlurAmountIos}
+              reducedTransparencyFallbackColor={categoryGrid.overlayTint}
+              overlayColor="transparent"
             />
           ) : null}
           <View
@@ -197,6 +255,14 @@ function createCardStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     cardPressable: {
       flex: 1,
+    },
+    skeleton: {
+      width: '100%',
+      height: '100%',
+    },
+    hiddenLoader: {
+      ...StyleSheet.absoluteFill,
+      opacity: 0,
     },
     pressedOverlay: {
       ...StyleSheet.absoluteFill,
