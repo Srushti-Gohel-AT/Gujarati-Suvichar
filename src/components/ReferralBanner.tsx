@@ -6,10 +6,27 @@ import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
 import { ReferralIllustration } from './icons';
 
-const BANNER_VARIANTS = [
-  { colors: ['#059669', '#35C699'] },
-  { colors: ['#1E40AF', '#3B82F6'] },
-] as const;
+type BannerVariant = {
+  /** Left → right: dark brand, then light under the illustration. */
+  colors: readonly [string, string];
+  locations: readonly [number, number];
+  accent: string;
+};
+
+/** Left = dark, right = lighter. Green uses brand greens; blue keeps Figma mint. */
+const BANNER_VARIANTS: readonly BannerVariant[] = [
+  {
+    colors: ['#059669', '#35C699'],
+    locations: [0, 1],
+    accent: '#059669',
+  },
+  {
+    // Figma: linear-gradient(273.57deg, #EFFEF9 0.82%, #0067B3 78.91%) as L→R
+    colors: ['#0067B3', '#EFFEF9'],
+    locations: [0.2109, 0.9918],
+    accent: '#0067B3',
+  },
+];
 
 type ReferralBannerProps = {
   variantIndex?: number;
@@ -18,7 +35,10 @@ type ReferralBannerProps = {
 export function ReferralBanner({ variantIndex = 0 }: ReferralBannerProps) {
   const { theme } = useTheme();
   const variant = BANNER_VARIANTS[variantIndex % BANNER_VARIANTS.length];
-  const styles = useMemo(() => createBannerStyles(theme), [theme]);
+  const styles = useMemo(
+    () => createBannerStyles(theme, variant.accent),
+    [theme, variant.accent],
+  );
 
   const handleInvite = useCallback(async () => {
     try {
@@ -34,6 +54,7 @@ export function ReferralBanner({ variantIndex = 0 }: ReferralBannerProps) {
   return (
     <LinearGradient
       colors={[...variant.colors]}
+      locations={[...variant.locations]}
       start={{ x: 0, y: 0.5 }}
       end={{ x: 1, y: 0.5 }}
       style={styles.banner}>
@@ -54,16 +75,23 @@ export function ReferralBanner({ variantIndex = 0 }: ReferralBannerProps) {
         </Pressable>
       </View>
       <View style={styles.illustration}>
-        <ReferralIllustration width={185} height={192} />
+        <ReferralIllustration
+          width={185}
+          height={192}
+          accentColor={variant.accent}
+        />
       </View>
     </LinearGradient>
   );
 }
 
-function createBannerStyles(theme: ReturnType<typeof useTheme>['theme']) {
+function createBannerStyles(
+  theme: ReturnType<typeof useTheme>['theme'],
+  accent: string,
+) {
   return createThemedStyles(theme, _t => ({
     banner: {
-      height: 166,
+      height: 180,
       borderRadius: 16,
       flexDirection: 'row',
       overflow: 'hidden',
@@ -85,7 +113,7 @@ function createBannerStyles(theme: ReturnType<typeof useTheme>['theme']) {
       fontFamily: 'AnekGujarati-Bold',
       fontSize: 20,
       color: '#FFFFFF',
-      marginTop: 2,
+      marginTop: 7,
     },
     button: {
       width: 90,
@@ -102,7 +130,7 @@ function createBannerStyles(theme: ReturnType<typeof useTheme>['theme']) {
     buttonText: {
       fontFamily: 'AnekGujarati-Bold',
       fontSize: 14,
-      color: '#059669',
+      color: accent,
       textAlign: 'center',
       includeFontPadding: false,
       paddingTop: 3,
@@ -111,8 +139,8 @@ function createBannerStyles(theme: ReturnType<typeof useTheme>['theme']) {
       width: 185,
       height: 192,
       position: 'absolute',
-      top: -13,
-      right: -12,
+      top: -12,
+      right: -5,
     },
   }));
 }
