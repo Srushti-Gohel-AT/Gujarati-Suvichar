@@ -99,10 +99,11 @@ export const typography = {
     letterSpacing: 0,
   } satisfies TypographyStyle,
 
-  /** Quote text inside popular quote cards — SemiBold 20 */
+  /** Quote text inside popular quote cards — SemiBold 20; LH 1.4× keeps wraps tight without clipping matras */
   quoteCardText: {
     ...fontForWeight('semiBold'),
     fontSize: 20,
+    lineHeight: 28,
     letterSpacing: 0,
   } satisfies TypographyStyle,
 

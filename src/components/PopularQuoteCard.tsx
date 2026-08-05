@@ -462,6 +462,8 @@ function createCardStyles(
       ...t.typography.quoteCardText,
       color: layout.quoteColor,
       textAlign: 'center',
+      // Android otherwise pads each line with the font’s ascent/descent extras.
+      includeFontPadding: false,
     },
     actionBar: {
       height: layout.actionBarHeight,

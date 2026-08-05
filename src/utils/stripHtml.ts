@@ -2,8 +2,11 @@
 export function stripHtml(html: string): string {
   return html
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p>/gi, '\n')
+    // Normalize newlines first so <br> + \r\n does not become a blank line.
+    .replace(/\r\n/g, '\n')
+    // Consume whitespace after break tags — WordPress often emits `<br />\n`.
+    .replace(/<br\s*\/?>\s*/gi, '\n')
+    .replace(/<\/p>\s*/gi, '\n')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
@@ -11,7 +14,7 @@ export function stripHtml(html: string): string {
     .replace(/&#39;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
-    .replace(/\r\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
+    // One visual line break per intentional break (no blank lines between lines).
+    .replace(/\n{2,}/g, '\n')
     .trim();
 }
