@@ -8,7 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  Alert,
   Platform,
   Pressable,
   Text,
@@ -29,6 +28,7 @@ import {
   liveEditPreviewStore,
 } from '../components/quoteEdit';
 import type { BackgroundTab } from '../components/quoteEdit';
+import { DiscardConfirmModal } from '../components/DiscardConfirmModal';
 import { RemoveWatermarkModal } from '../components/RemoveWatermarkModal';
 import {
   CloseIcon,
@@ -65,8 +65,12 @@ import {
   logPostEditShared,
   logRemoveWatermark,
 } from '../analytics';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import type { RouteProp } from '@react-navigation/native';
+import {
+  useNavigation,
+  useRoute,
+  type NavigationAction,
+  type RouteProp,
+} from '@react-navigation/native';
 import type { StackNavigationProp } from '@react-navigation/stack';
 
 type CardEditTool =
@@ -250,6 +254,8 @@ export function QuoteCardEditScreen() {
   const [isTextEditing, setIsTextEditing] = useState(false);
   const [showWatermark, setShowWatermark] = useState(true);
   const [watermarkModalVisible, setWatermarkModalVisible] = useState(false);
+  const [discardModalVisible, setDiscardModalVisible] = useState(false);
+  const pendingLeaveActionRef = useRef<NavigationAction | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   /** True while a slider is dragging — marks dirty without re-rendering every frame. */
   const [sliderLive, setSliderLive] = useState(false);
@@ -384,6 +390,25 @@ export function QuoteCardEditScreen() {
 
   const allowLeaveRef = useRef(false);
 
+  const handleDiscardCancel = useCallback(() => {
+    pendingLeaveActionRef.current = null;
+    setDiscardModalVisible(false);
+  }, []);
+
+  const handleDiscardConfirm = useCallback(() => {
+    const action = pendingLeaveActionRef.current;
+    pendingLeaveActionRef.current = null;
+    setDiscardModalVisible(false);
+    allowLeaveRef.current = true;
+    liveEditPreviewStore.clear();
+    setSliderLive(false);
+    if (action) {
+      navigation.dispatch(action);
+    } else {
+      navigation.goBack();
+    }
+  }, [navigation]);
+
   useEffect(() => {
     const unsubscribe = navigation.addListener('beforeRemove', e => {
       if (allowLeaveRef.current || !isDirty) {
@@ -391,27 +416,8 @@ export function QuoteCardEditScreen() {
       }
 
       e.preventDefault();
-
-      Alert.alert(
-        strings.quoteEdit.discardConfirmTitle,
-        strings.quoteEdit.discardConfirmMessage,
-        [
-          {
-            text: strings.quoteEdit.discardConfirmNo,
-            style: 'cancel',
-          },
-          {
-            text: strings.quoteEdit.discardConfirmYes,
-            style: 'destructive',
-            onPress: () => {
-              allowLeaveRef.current = true;
-              liveEditPreviewStore.clear();
-              setSliderLive(false);
-              navigation.dispatch(e.data.action);
-            },
-          },
-        ],
-      );
+      pendingLeaveActionRef.current = e.data.action;
+      setDiscardModalVisible(true);
     });
 
     return unsubscribe;
@@ -935,6 +941,12 @@ export function QuoteCardEditScreen() {
           setWatermarkModalVisible(false);
           void logRemoveWatermark(editAnalytics(), 'reward_success');
         }}
+      />
+
+      <DiscardConfirmModal
+        visible={discardModalVisible}
+        onCancel={handleDiscardCancel}
+        onConfirm={handleDiscardConfirm}
       />
 
       <View

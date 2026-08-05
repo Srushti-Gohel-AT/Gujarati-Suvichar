@@ -122,7 +122,7 @@ function createModalStyles(theme: ReturnType<typeof useTheme>['theme']) {
       marginBottom: 16,
     },
     title: {
-      fontFamily: 'AnekGujarati-Medium',
+      fontFamily: 'AnekGujarati-Bold',
       fontSize: 20,
       color: isDark ? '#FFFFFF' : 'black',
       textAlign: 'center',
