@@ -134,7 +134,8 @@ export const CategoryGridCard = memo(function CategoryGridCard({
     <View
       collapsable={false}
       shouldRasterizeIOS
-      // BlurView needs a live layer — hardware texture freezes/skips frost.
+      // Only promote to a texture when using a static pre-blurred strip.
+      // Unconditional hardware texture + async images → blank/black cards on Android.
       renderToHardwareTextureAndroid={usePreblurredAndroid}
       style={[
         styles.cardClip,
@@ -207,13 +208,25 @@ export const CategoryGridCard = memo(function CategoryGridCard({
                 { width: cardWidth, height: cardHeight },
               ]}
             />
-          ) : imageSource ? (
+          ) : Platform.OS === 'ios' && imageSource ? (
             <BlurView
               style={StyleSheet.absoluteFill}
               blurType={tabBar.blurType}
               blurAmount={categoryGrid.overlayBlurAmountIos}
               reducedTransparencyFallbackColor={categoryGrid.overlayTint}
               overlayColor="transparent"
+            />
+          ) : imageSource && cardWidth > 0 && cardHeight > 0 ? (
+            <Image
+              source={imageSource}
+              blurRadius={12}
+              resizeMode="cover"
+              resizeMethod="resize"
+              fadeDuration={0}
+              style={[
+                styles.overlayBlurImage,
+                { width: cardWidth, height: cardHeight },
+              ]}
             />
           ) : null}
           <View

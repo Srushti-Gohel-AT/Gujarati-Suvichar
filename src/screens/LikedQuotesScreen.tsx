@@ -1,17 +1,16 @@
 import { useFocusEffect } from '@react-navigation/native';
+import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useCallback, useMemo, useRef } from 'react';
 import {
-  FlatList,
   Pressable,
   Text,
   View,
-  type ListRenderItemInfo,
 } from 'react-native';
 import type { FavoritePostItem } from '../api/favoritePosts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
 import { PopularQuotesSkeleton } from '../components/PopularQuotesSkeleton';
 import { PostFeedCard } from '../components/PostFeedCard';
-import { useFavorites } from '../context/FavoritesContext';
+import { useFavoriteIds } from '../context/FavoritesContext';
 import { useFavoritePostsQuery } from '../hooks/useFavoritePostsQuery';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
@@ -24,7 +23,7 @@ export function LikedQuotesScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
   const cardBackgrounds = theme.components.homePopularQuote.cardBackgrounds;
-  const { isFavorite } = useFavorites();
+  const favoriteIds = useFavoriteIds();
   const { items, status, refetch } = useFavoritePostsQuery();
   const isFirstFocusRef = useRef(true);
 
@@ -40,8 +39,8 @@ export function LikedQuotesScreen() {
 
   // Hide items the user unliked this session (local toggle) until next refetch.
   const visibleItems = useMemo(
-    () => items.filter(item => isFavorite(item.data.id)),
-    [items, isFavorite],
+    () => items.filter(item => favoriteIds.has(item.data.id)),
+    [items, favoriteIds],
   );
 
   const cardBackgroundById = useMemo(
@@ -64,27 +63,36 @@ export function LikedQuotesScreen() {
     ({ item }: ListRenderItemInfo<FavoritePostItem>) => {
       if (item.type === 'quote') {
         return (
-          <PopularQuoteCard
-            quote={item.data}
-            analyticsScreen="favorites"
-            analyticsCategory="favorites"
-            backgroundColor={
-              cardBackgroundById.get(item.data.id) ??
-              quoteCardBackgroundForId(item.data.id, cardBackgrounds)
-            }
-          />
+          <View style={styles.cardWrap}>
+            <PopularQuoteCard
+              quote={item.data}
+              analyticsScreen="favorites"
+              analyticsCategory="favorites"
+              backgroundColor={
+                cardBackgroundById.get(item.data.id) ??
+                quoteCardBackgroundForId(item.data.id, cardBackgrounds)
+              }
+            />
+          </View>
         );
       }
 
       return (
-        <PostFeedCard
-          post={item.data}
-          analyticsScreen="favorites"
-          analyticsCategory="favorites"
-        />
+        <View style={styles.cardWrap}>
+          <PostFeedCard
+            post={item.data}
+            analyticsScreen="favorites"
+            analyticsCategory="favorites"
+          />
+        </View>
       );
     },
-    [cardBackgroundById, cardBackgrounds],
+    [cardBackgroundById, cardBackgrounds, styles.cardWrap],
+  );
+
+  const getItemType = useCallback(
+    (item: FavoritePostItem) => item.type,
+    [],
   );
 
   if (status === 'loading' && items.length === 0) {
@@ -128,12 +136,14 @@ export function LikedQuotesScreen() {
 
   return (
     <View style={styles.container}>
-      <FlatList
+      <FlashList
         data={visibleItems}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
+        getItemType={getItemType}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        drawDistance={400}
       />
     </View>
   );
@@ -149,7 +159,9 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingTop: 16,
       paddingHorizontal: 16,
       paddingBottom: 24,
-      gap: 16,
+    },
+    cardWrap: {
+      paddingBottom: 16,
     },
     listPad: {
       flex: 1,

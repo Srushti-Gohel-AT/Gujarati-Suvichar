@@ -1,11 +1,10 @@
+import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   Text,
   View,
-  type ListRenderItemInfo,
 } from 'react-native';
 import type { QuotePost } from '../api/posts';
 import type { SearchSuggestion } from '../api/searchSuggestions';
@@ -201,7 +200,7 @@ export function CategoriesScreen() {
       />
 
       {isSearching ? (
-        <FlatList
+        <FlashList
           data={searchStatus === 'success' ? searchPosts : []}
           keyExtractor={keyExtractor}
           renderItem={renderSearchItem}
@@ -214,6 +213,7 @@ export function CategoriesScreen() {
           onEndReachedThreshold={0.4}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          drawDistance={400}
         />
       ) : status === 'loading' ? (
         <CategoryGridSkeleton count={8} />

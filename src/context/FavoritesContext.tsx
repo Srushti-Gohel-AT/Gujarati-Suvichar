@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { addFavoritePost, removeFavoritePost } from '../api/favoritePosts';
@@ -19,25 +20,51 @@ const SHARE_COUNTS_KEY = '@favorites/shareCounts';
 
 type ServerFavoriteItem = { id: string; isFavorite: boolean };
 
-type FavoritesContextValue = {
-  favoriteIds: ReadonlySet<string>;
+export type FavoriteItemSnapshot = {
+  isFavorite: boolean;
+  copyCount: number;
+  downloadCount: number;
+  shareCount: number;
+};
+
+type FavoritesActions = {
   isFavorite: (id: string) => boolean;
   toggleFavorite: (id: string) => void;
   /** Align local favorite ids with `isFavorite` from getPost (per deviceId). */
   syncFavoritesFromServer: (
     items: ReadonlyArray<ServerFavoriteItem>,
   ) => void;
-  copyCounts: Readonly<Record<string, number>>;
   incrementCopyCount: (id: string) => void;
   decrementCopyCount: (id: string) => void;
-  downloadCounts: Readonly<Record<string, number>>;
   incrementDownloadCount: (id: string) => void;
   decrementDownloadCount: (id: string) => void;
-  shareCounts: Readonly<Record<string, number>>;
   incrementShareCount: (id: string) => void;
 };
 
-const FavoritesContext = createContext<FavoritesContextValue | null>(null);
+/** @deprecated Prefer useFavoriteActions + useFavoriteItem for list cards. */
+type FavoritesContextValue = FavoritesActions & {
+  favoriteIds: ReadonlySet<string>;
+  copyCounts: Readonly<Record<string, number>>;
+  downloadCounts: Readonly<Record<string, number>>;
+  shareCounts: Readonly<Record<string, number>>;
+};
+
+type StoreSnapshot = {
+  ids: ReadonlySet<string>;
+  copyCounts: Readonly<Record<string, number>>;
+  downloadCounts: Readonly<Record<string, number>>;
+  shareCounts: Readonly<Record<string, number>>;
+};
+
+const EMPTY_ITEM: FavoriteItemSnapshot = {
+  isFavorite: false,
+  copyCount: 0,
+  downloadCount: 0,
+  shareCount: 0,
+};
+
+const FavoritesActionsContext = createContext<FavoritesActions | null>(null);
+const FavoritesStoreContext = createContext<FavoritesStore | null>(null);
 
 function applyServerFavorites(
   prev: Set<string>,
@@ -70,20 +97,170 @@ function mergePendingSync(
   return [...map.values()];
 }
 
+function bumpRecord(
+  prev: Record<string, number>,
+  id: string,
+  delta: number,
+): Record<string, number> {
+  const nextVal = Math.max(0, (prev[id] ?? 0) + delta);
+  const next = { ...prev };
+  if (nextVal === 0) {
+    delete next[id];
+  } else {
+    next[id] = nextVal;
+  }
+  return next;
+}
+
+type FavoritesStore = {
+  getSnapshot: () => StoreSnapshot;
+  getItemSnapshot: (id: string) => FavoriteItemSnapshot;
+  isFavorite: (id: string) => boolean;
+  subscribe: (listener: () => void) => () => void;
+  subscribeItem: (id: string, listener: () => void) => () => void;
+  setIds: (
+    updater: (prev: Set<string>) => Set<string>,
+    changedIds?: Iterable<string>,
+  ) => void;
+  replaceHydratedIds: (next: Set<string>) => void;
+  bumpCopyCount: (id: string, delta: number) => void;
+  bumpDownloadCount: (id: string, delta: number) => void;
+  bumpShareCount: (id: string, delta: number) => void;
+  hydrateCounts: (
+    copies: Record<string, number>,
+    downloads: Record<string, number>,
+    shares: Record<string, number>,
+  ) => void;
+};
+
+function createFavoritesStore(): FavoritesStore {
+  let ids = new Set<string>();
+  let copyCounts: Record<string, number> = {};
+  let downloadCounts: Record<string, number> = {};
+  let shareCounts: Record<string, number> = {};
+  let snapshot: StoreSnapshot = {
+    ids,
+    copyCounts,
+    downloadCounts,
+    shareCounts,
+  };
+  const globalListeners = new Set<() => void>();
+  const idListeners = new Map<string, Set<() => void>>();
+  const itemSnapshots = new Map<string, FavoriteItemSnapshot>();
+
+  const rebuildSnapshot = () => {
+    snapshot = { ids, copyCounts, downloadCounts, shareCounts };
+  };
+
+  const itemSnapshotFor = (id: string): FavoriteItemSnapshot => {
+    const next: FavoriteItemSnapshot = {
+      isFavorite: ids.has(id),
+      copyCount: copyCounts[id] ?? 0,
+      downloadCount: downloadCounts[id] ?? 0,
+      shareCount: shareCounts[id] ?? 0,
+    };
+    const prev = itemSnapshots.get(id);
+    if (
+      prev &&
+      prev.isFavorite === next.isFavorite &&
+      prev.copyCount === next.copyCount &&
+      prev.downloadCount === next.downloadCount &&
+      prev.shareCount === next.shareCount
+    ) {
+      return prev;
+    }
+    itemSnapshots.set(id, next);
+    return next;
+  };
+
+  const emit = (changedIds?: Iterable<string>) => {
+    rebuildSnapshot();
+    globalListeners.forEach(listener => listener());
+    if (!changedIds) {
+      idListeners.forEach(listeners => {
+        listeners.forEach(listener => listener());
+      });
+      return;
+    }
+    for (const id of changedIds) {
+      itemSnapshots.delete(id);
+      const listeners = idListeners.get(id);
+      listeners?.forEach(listener => listener());
+    }
+  };
+
+  return {
+    getSnapshot: () => snapshot,
+    getItemSnapshot: (id: string) => itemSnapshotFor(id),
+    isFavorite: (id: string) => ids.has(id),
+    subscribe: (listener: () => void) => {
+      globalListeners.add(listener);
+      return () => {
+        globalListeners.delete(listener);
+      };
+    },
+    subscribeItem: (id: string, listener: () => void) => {
+      let listeners = idListeners.get(id);
+      if (!listeners) {
+        listeners = new Set();
+        idListeners.set(id, listeners);
+      }
+      listeners.add(listener);
+      return () => {
+        listeners!.delete(listener);
+        if (listeners!.size === 0) {
+          idListeners.delete(id);
+          itemSnapshots.delete(id);
+        }
+      };
+    },
+    setIds: (updater, changedIds) => {
+      const next = updater(ids);
+      if (next === ids) {
+        return;
+      }
+      ids = next;
+      emit(changedIds);
+    },
+    replaceHydratedIds: next => {
+      ids = next;
+      emit();
+    },
+    bumpCopyCount: (id, delta) => {
+      copyCounts = bumpRecord(copyCounts, id, delta);
+      emit([id]);
+    },
+    bumpDownloadCount: (id, delta) => {
+      downloadCounts = bumpRecord(downloadCounts, id, delta);
+      emit([id]);
+    },
+    bumpShareCount: (id, delta) => {
+      shareCounts = bumpRecord(shareCounts, id, delta);
+      emit([id]);
+    },
+    hydrateCounts: (copies, downloads, shares) => {
+      copyCounts = copies;
+      downloadCounts = downloads;
+      shareCounts = shares;
+      emit();
+    },
+  };
+}
+
 export function FavoritesProvider({ children }: { children: ReactNode }) {
-  const [ids, setIds] = useState<Set<string>>(new Set());
-  const [copyCounts, setCopyCounts] = useState<Record<string, number>>({});
-  const [downloadCounts, setDownloadCounts] = useState<Record<string, number>>(
-    {},
-  );
-  const [shareCounts, setShareCounts] = useState<Record<string, number>>({});
+  const storeRef = useRef<FavoritesStore | null>(null);
+  if (storeRef.current == null) {
+    storeRef.current = createFavoritesStore();
+  }
+  const store = storeRef.current;
+
   const [hydrated, setHydrated] = useState(false);
   const hydratedRef = useRef(false);
   const pendingServerSyncRef = useRef<ServerFavoriteItem[] | null>(null);
 
   useEffect(() => {
+    let storedIds: string[] | null = null;
     (async () => {
-      let storedIds: string[] | null = null;
       try {
         const [idsEntry, storedCopies, storedDownloads, storedShares] =
           await AsyncStorage.multiGet([
@@ -95,74 +272,73 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         if (idsEntry[1]) {
           storedIds = JSON.parse(idsEntry[1]) as string[];
         }
-        if (storedCopies[1]) {
-          setCopyCounts(JSON.parse(storedCopies[1]) as Record<string, number>);
-        }
-        if (storedDownloads[1]) {
-          setDownloadCounts(
-            JSON.parse(storedDownloads[1]) as Record<string, number>,
-          );
-        }
-        if (storedShares[1]) {
-          setShareCounts(
-            JSON.parse(storedShares[1]) as Record<string, number>,
-          );
-        }
+        store.hydrateCounts(
+          storedCopies[1]
+            ? (JSON.parse(storedCopies[1]) as Record<string, number>)
+            : {},
+          storedDownloads[1]
+            ? (JSON.parse(storedDownloads[1]) as Record<string, number>)
+            : {},
+          storedShares[1]
+            ? (JSON.parse(storedShares[1]) as Record<string, number>)
+            : {},
+        );
       } catch {
         // Storage unavailable -- start empty.
       } finally {
         const pending = pendingServerSyncRef.current;
         pendingServerSyncRef.current = null;
-        setIds(prev => {
-          const base = storedIds ? new Set(storedIds) : prev;
-          return pending ? applyServerFavorites(base, pending) : base;
-        });
+        const base = storedIds ? new Set(storedIds) : new Set<string>();
+        store.replaceHydratedIds(
+          pending ? applyServerFavorites(base, pending) : base,
+        );
         hydratedRef.current = true;
         setHydrated(true);
       }
     })();
-  }, []);
+  }, [store]);
 
-  const isFavorite = useCallback((id: string) => ids.has(id), [ids]);
+  const isFavorite = useCallback((id: string) => store.isFavorite(id), [store]);
 
-  const toggleFavorite = useCallback((id: string) => {
-    let willFavorite = false;
-    setIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-        willFavorite = false;
-      } else {
-        next.add(id);
-        willFavorite = true;
-      }
-      return next;
-    });
-
-    const mutation = willFavorite
-      ? addFavoritePost(id)
-      : removeFavoritePost(id);
-
-    void mutation.catch(() => {
-      // Roll back optimistic toggle if the server rejects the write.
-      setIds(prev => {
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      let willFavorite = false;
+      store.setIds(prev => {
         const next = new Set(prev);
-        if (willFavorite) {
+        if (next.has(id)) {
           next.delete(id);
+          willFavorite = false;
         } else {
           next.add(id);
+          willFavorite = true;
         }
         return next;
+      }, [id]);
+
+      const mutation = willFavorite
+        ? addFavoritePost(id)
+        : removeFavoritePost(id);
+
+      void mutation.catch(() => {
+        store.setIds(prev => {
+          const next = new Set(prev);
+          if (willFavorite) {
+            next.delete(id);
+          } else {
+            next.add(id);
+          }
+          return next;
+        }, [id]);
       });
-    });
-  }, []);
+    },
+    [store],
+  );
 
   const syncFavoritesFromServer = useCallback(
     (items: ReadonlyArray<ServerFavoriteItem>) => {
       if (items.length === 0) {
         return;
       }
-      // Avoid racing AsyncStorage hydrate — queue until local ids are loaded.
       if (!hydratedRef.current) {
         pendingServerSyncRef.current = mergePendingSync(
           pendingServerSyncRef.current,
@@ -170,123 +346,184 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
         );
         return;
       }
-      setIds(prev => applyServerFavorites(prev, items));
+      store.setIds(
+        prev => applyServerFavorites(prev, items),
+        items.map(item => item.id),
+      );
     },
-    [],
+    [store],
   );
 
   // Persist favorites after paint so like/unlike UI isn't blocked by storage.
   useEffect(() => {
     if (!hydrated) return;
-    AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify([...ids])).catch(
-      () => {},
-    );
-  }, [ids, hydrated]);
-
-  const bumpCount = useCallback(
-    (
-      key: string,
-      setCounts: typeof setCopyCounts,
-      id: string,
-      delta: number,
-    ) => {
-      setCounts(prev => {
-        const nextVal = Math.max(0, (prev[id] ?? 0) + delta);
-        const next = { ...prev };
-        if (nextVal === 0) {
-          delete next[id];
-        } else {
-          next[id] = nextVal;
-        }
-        AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
-        return next;
-      });
-    },
-    [],
-  );
+    const persist = () => {
+      const { ids } = store.getSnapshot();
+      AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify([...ids])).catch(
+        () => {},
+      );
+    };
+    persist();
+    return store.subscribe(persist);
+  }, [hydrated, store]);
 
   const incrementCopyCount = useCallback(
     (id: string) => {
-      bumpCount(COPY_COUNTS_KEY, setCopyCounts, id, 1);
-      void addCopyCount(id).catch(() => {
-        // Keep optimistic UI; server can catch up on next fetch.
-      });
+      store.bumpCopyCount(id, 1);
+      const { copyCounts } = store.getSnapshot();
+      AsyncStorage.setItem(
+        COPY_COUNTS_KEY,
+        JSON.stringify(copyCounts),
+      ).catch(() => {});
+      void addCopyCount(id).catch(() => {});
     },
-    [bumpCount],
+    [store],
   );
 
   const decrementCopyCount = useCallback(
-    (id: string) => bumpCount(COPY_COUNTS_KEY, setCopyCounts, id, -1),
-    [bumpCount],
+    (id: string) => {
+      store.bumpCopyCount(id, -1);
+      const { copyCounts } = store.getSnapshot();
+      AsyncStorage.setItem(
+        COPY_COUNTS_KEY,
+        JSON.stringify(copyCounts),
+      ).catch(() => {});
+    },
+    [store],
   );
 
   const incrementDownloadCount = useCallback(
     (id: string) => {
-      bumpCount(DOWNLOAD_COUNTS_KEY, setDownloadCounts, id, 1);
-      void addDownloadCount(id).catch(() => {
-        // Keep optimistic UI; server can catch up on next fetch.
-      });
+      store.bumpDownloadCount(id, 1);
+      const { downloadCounts } = store.getSnapshot();
+      AsyncStorage.setItem(
+        DOWNLOAD_COUNTS_KEY,
+        JSON.stringify(downloadCounts),
+      ).catch(() => {});
+      void addDownloadCount(id).catch(() => {});
     },
-    [bumpCount],
+    [store],
   );
 
   const decrementDownloadCount = useCallback(
-    (id: string) => bumpCount(DOWNLOAD_COUNTS_KEY, setDownloadCounts, id, -1),
-    [bumpCount],
+    (id: string) => {
+      store.bumpDownloadCount(id, -1);
+      const { downloadCounts } = store.getSnapshot();
+      AsyncStorage.setItem(
+        DOWNLOAD_COUNTS_KEY,
+        JSON.stringify(downloadCounts),
+      ).catch(() => {});
+    },
+    [store],
   );
 
   const incrementShareCount = useCallback(
     (id: string) => {
-      bumpCount(SHARE_COUNTS_KEY, setShareCounts, id, 1);
-      void addShareCount(id).catch(() => {
-        // Keep optimistic UI; server can catch up on next fetch.
-      });
+      store.bumpShareCount(id, 1);
+      const { shareCounts } = store.getSnapshot();
+      AsyncStorage.setItem(
+        SHARE_COUNTS_KEY,
+        JSON.stringify(shareCounts),
+      ).catch(() => {});
+      void addShareCount(id).catch(() => {});
     },
-    [bumpCount],
+    [store],
   );
 
-  const value = useMemo<FavoritesContextValue>(
+  const actions = useMemo<FavoritesActions>(
     () => ({
-      favoriteIds: ids,
       isFavorite,
       toggleFavorite,
       syncFavoritesFromServer,
-      copyCounts,
       incrementCopyCount,
       decrementCopyCount,
-      downloadCounts,
       incrementDownloadCount,
       decrementDownloadCount,
-      shareCounts,
       incrementShareCount,
     }),
     [
-      ids,
       isFavorite,
       toggleFavorite,
       syncFavoritesFromServer,
-      copyCounts,
       incrementCopyCount,
       decrementCopyCount,
-      downloadCounts,
       incrementDownloadCount,
       decrementDownloadCount,
-      shareCounts,
       incrementShareCount,
     ],
   );
 
   return (
-    <FavoritesContext.Provider value={value}>
-      {children}
-    </FavoritesContext.Provider>
+    <FavoritesStoreContext.Provider value={store}>
+      <FavoritesActionsContext.Provider value={actions}>
+        {children}
+      </FavoritesActionsContext.Provider>
+    </FavoritesStoreContext.Provider>
+  );
+}
+
+export function useFavoriteActions(): FavoritesActions {
+  const ctx = useContext(FavoritesActionsContext);
+  if (!ctx) {
+    throw new Error('useFavoriteActions must be used within FavoritesProvider');
+  }
+  return ctx;
+}
+
+/** Subscribe to one post's favorite / local action counts — avoids list-wide re-renders. */
+export function useFavoriteItem(id: string): FavoriteItemSnapshot {
+  const store = useContext(FavoritesStoreContext);
+  if (!store) {
+    throw new Error('useFavoriteItem must be used within FavoritesProvider');
+  }
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => store.subscribeItem(id, onStoreChange),
+    [store, id],
+  );
+  const getSnapshot = useCallback(
+    () => store.getItemSnapshot(id),
+    [store, id],
+  );
+
+  return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_ITEM);
+}
+
+/** Reactive favorite id set — for screens that filter by liked state. */
+export function useFavoriteIds(): ReadonlySet<string> {
+  const store = useContext(FavoritesStoreContext);
+  if (!store) {
+    throw new Error('useFavoriteIds must be used within FavoritesProvider');
+  }
+
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.getSnapshot().ids,
+    () => store.getSnapshot().ids,
   );
 }
 
 export function useFavorites(): FavoritesContextValue {
-  const ctx = useContext(FavoritesContext);
-  if (!ctx) {
+  const actions = useFavoriteActions();
+  const store = useContext(FavoritesStoreContext);
+  if (!store) {
     throw new Error('useFavorites must be used within FavoritesProvider');
   }
-  return ctx;
+
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
+
+  return useMemo(
+    () => ({
+      ...actions,
+      favoriteIds: snapshot.ids,
+      copyCounts: snapshot.copyCounts,
+      downloadCounts: snapshot.downloadCounts,
+      shareCounts: snapshot.shareCounts,
+    }),
+    [actions, snapshot],
+  );
 }

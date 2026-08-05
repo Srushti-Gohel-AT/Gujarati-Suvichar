@@ -71,6 +71,42 @@ export function CategoryImageGrid({
     return data;
   }, [data]);
 
+  // Stable per-id press handlers so CategoryGridCard memo isn't defeated each render.
+  const pressById = useMemo(() => {
+    const map = new Map<string, () => void>();
+    if (!onItemPress) {
+      return map;
+    }
+    for (const item of data) {
+      map.set(item.id, () => onItemPress(item));
+    }
+    return map;
+  }, [data, onItemPress]);
+
+  const columnWrapperStyle = useMemo(
+    () => [styles.row, { gap: categoryGrid.gap }],
+    [styles.row, categoryGrid.gap],
+  );
+
+  const listContentStyle = useMemo(
+    () => [
+      styles.content,
+      {
+        paddingHorizontal: categoryGrid.horizontalPadding,
+        paddingBottom: categoryGrid.paddingBottom,
+        rowGap: categoryGrid.gap,
+      },
+      contentContainerStyle,
+    ],
+    [
+      styles.content,
+      categoryGrid.horizontalPadding,
+      categoryGrid.paddingBottom,
+      categoryGrid.gap,
+      contentContainerStyle,
+    ],
+  );
+
   const renderItem: ListRenderItem<GridRowItem> = useCallback(
     ({ item }) => {
       if (isSpacer(item)) {
@@ -83,7 +119,7 @@ export function CategoryImageGrid({
             title={item.title}
             imageSource={item.imageSource}
             blurImageSource={item.blurImageSource}
-            onPress={onItemPress ? () => onItemPress(item) : undefined}
+            onPress={pressById.get(item.id)}
             cardWidth={cardSize.width}
             cardHeight={cardSize.height}
             onMeasureSize={handleCardMeasured}
@@ -91,7 +127,7 @@ export function CategoryImageGrid({
         </View>
       );
     },
-    [cardSize, handleCardMeasured, onItemPress, styles.cell],
+    [cardSize, handleCardMeasured, pressById, styles.cell],
   );
 
   return (
@@ -102,26 +138,17 @@ export function CategoryImageGrid({
       numColumns={2}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-      columnWrapperStyle={[styles.row, { gap: categoryGrid.gap }]}
-      contentContainerStyle={[
-        styles.content,
-        {
-          paddingHorizontal: categoryGrid.horizontalPadding,
-          paddingBottom: categoryGrid.paddingBottom,
-          rowGap: categoryGrid.gap,
-        },
-        contentContainerStyle,
-      ]}
+      columnWrapperStyle={columnWrapperStyle}
+      contentContainerStyle={listContentStyle}
       ListHeaderComponent={ListHeaderComponent}
       ListEmptyComponent={ListEmptyComponent}
-      // Forcing the whole (short) list to render in one synchronous batch
-      // (initialNumToRender/maxToRenderPerBatch/windowSize = length) fought the
-      // screen's push-transition animation for frames, so that's gone — default
-      // batching already covers a handful of rows just fine. Keep only
-      // removeClippedSubviews={false}: that's what actually stops Android from
-      // tearing down/rebuilding a card's native view (and its BlurView) when it
-      // scrolls out of the clipped area.
+      // FlatList is more reliable for this short 2-col image grid than FlashList.
+      // removeClippedSubviews=false avoids Android tearing down BlurView / images
+      // when cells leave the clip rect (was causing blank cards).
       removeClippedSubviews={false}
+      initialNumToRender={8}
+      windowSize={7}
+      maxToRenderPerBatch={6}
     />
   );
 }

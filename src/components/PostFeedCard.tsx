@@ -8,6 +8,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
@@ -21,7 +22,10 @@ import {
   logFeedUnfavorited,
   type AnalyticsScreen,
 } from '../analytics';
-import { useFavorites } from '../context/FavoritesContext';
+import {
+  useFavoriteActions,
+  useFavoriteItem,
+} from '../context/FavoritesContext';
 import type { PostFeedItem } from '../data/postFeed';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
@@ -64,17 +68,14 @@ export const PostFeedCard = memo(function PostFeedCard({
   const cardHeight = theme.components.postFeed.cardHeight;
   const styles = useMemo(() => createCardStyles(theme), [theme]);
   const {
-    isFavorite,
     toggleFavorite,
-    copyCounts,
     incrementCopyCount,
     decrementCopyCount,
-    downloadCounts,
     incrementDownloadCount,
-    shareCounts,
     incrementShareCount,
-  } = useFavorites();
-  const likedFromContext = isFavorite(post.id);
+  } = useFavoriteActions();
+  const favoriteItem = useFavoriteItem(post.id);
+  const likedFromContext = favoriteItem.isFavorite;
   const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
   const liked = likedOverride ?? likedFromContext;
   const displayedFavoriteCount =
@@ -86,7 +87,9 @@ export const PostFeedCard = memo(function PostFeedCard({
   }, [likedFromContext]);
 
   const imageRef = useRef<View>(null);
-  const [cardWidth, setCardWidth] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth =
+    windowWidth - theme.components.postFeed.horizontalPadding * 2;
 
   // Mock assets ship a distinct pre-blurred image; API posts reuse the sharp URI.
   const hasDistinctBlurImage = post.blurImage !== post.image;
@@ -188,7 +191,7 @@ export const PostFeedCard = memo(function PostFeedCard({
     },
     {
       key: 'copy',
-      count: post.copyCount + (copyCounts[post.id] ?? 0),
+      count: post.copyCount + favoriteItem.copyCount,
       accessibilityLabel: 'Copy',
       icon: (
         <QuoteCopyIcon
@@ -200,7 +203,7 @@ export const PostFeedCard = memo(function PostFeedCard({
     },
     {
       key: 'download',
-      count: post.downloadCount + (downloadCounts[post.id] ?? 0),
+      count: post.downloadCount + favoriteItem.downloadCount,
       accessibilityLabel: 'Download',
       icon: (
         <QuoteDownloadIcon
@@ -212,7 +215,7 @@ export const PostFeedCard = memo(function PostFeedCard({
     },
     {
       key: 'share',
-      count: post.shareCount + (shareCounts[post.id] ?? 0),
+      count: post.shareCount + favoriteItem.shareCount,
       accessibilityLabel: 'Share',
       icon: (
         <QuoteShareIcon
@@ -225,14 +228,7 @@ export const PostFeedCard = memo(function PostFeedCard({
   ];
 
   return (
-    <View
-      style={styles.card}
-      onLayout={event => {
-        const next = event.nativeEvent.layout.width;
-        if (next > 0 && next !== cardWidth) {
-          setCardWidth(next);
-        }
-      }}>
+    <View style={styles.card}>
       <View ref={imageRef} style={styles.imageWrap} collapsable={false}>
         <Image
           source={post.image}
@@ -244,13 +240,15 @@ export const PostFeedCard = memo(function PostFeedCard({
       </View>
       <View style={styles.actionBar}>
         {/*
-          Same frost as CategoryGridCard:
+          Frosted action bar without live Android BlurView (keeps scroll smooth):
           - Android + distinct blur asset → pre-blurred image strip
-          - otherwise live BlurView (API remote images have no blur asset)
+          - Android without blur asset → same image with blurRadius (native image blur)
+          - iOS → live BlurView (backdrop blur, cheap enough on iOS)
         */}
-        {usePreblurredAndroid && cardWidth > 0 ? (
+        {Platform.OS === 'android' && cardWidth > 0 ? (
           <Image
-            source={post.blurImage}
+            source={usePreblurredAndroid ? post.blurImage : post.image}
+            blurRadius={usePreblurredAndroid ? 0 : 14}
             resizeMode="cover"
             fadeDuration={0}
             resizeMethod="resize"

@@ -21,7 +21,10 @@ import {
   logPostUnfavorited,
   type AnalyticsScreen,
 } from '../analytics';
-import { useFavorites } from '../context/FavoritesContext';
+import {
+  useFavoriteActions,
+  useFavoriteItem,
+} from '../context/FavoritesContext';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
@@ -117,17 +120,14 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   const { theme } = useTheme();
   const layout = theme.components.homePopularQuote;
   const {
-    isFavorite,
     toggleFavorite,
-    copyCounts,
     incrementCopyCount,
     decrementCopyCount,
-    downloadCounts,
     incrementDownloadCount,
-    shareCounts,
     incrementShareCount,
-  } = useFavorites();
-  const likedFromContext = isFavorite(quote.id);
+  } = useFavoriteActions();
+  const favoriteItem = useFavoriteItem(quote.id);
+  const likedFromContext = favoriteItem.isFavorite;
   // Local override so the heart flips on tap before every Home card re-renders.
   const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
   const liked = likedOverride ?? likedFromContext;
@@ -300,7 +300,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     },
     {
       key: 'copy',
-      count: quote.copyCount + (copyCounts[quote.id] ?? 0),
+      count: quote.copyCount + favoriteItem.copyCount,
       accessibilityLabel: 'Copy',
       icon: (
         <QuoteCopyIcon
@@ -312,7 +312,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     },
     {
       key: 'download',
-      count: quote.downloadCount + (downloadCounts[quote.id] ?? 0),
+      count: quote.downloadCount + favoriteItem.downloadCount,
       accessibilityLabel: 'Download',
       icon: (
         <QuoteDownloadIcon
@@ -324,7 +324,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     },
     {
       key: 'share',
-      count: quote.shareCount + (shareCounts[quote.id] ?? 0),
+      count: quote.shareCount + favoriteItem.shareCount,
       accessibilityLabel: 'Share',
       icon: (
         <QuoteShareIcon

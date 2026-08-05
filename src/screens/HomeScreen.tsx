@@ -1,13 +1,12 @@
+import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Image,
   Pressable,
   ScrollView,
   Text,
   View,
-  type ListRenderItemInfo,
 } from 'react-native';
 import { getHomeCategories, type Category } from '../api/categories';
 import { ALL_POSTS_CATEGORY_ID, type QuotePost } from '../api/posts';
@@ -214,7 +213,7 @@ export function HomeScreen() {
   }, [loadingMore, styles, theme.colors.primary]);
 
   return (
-    <FlatList
+    <FlashList
       style={styles.container}
       data={postsStatus === 'success' ? posts : []}
       keyExtractor={keyExtractor}
@@ -226,10 +225,8 @@ export function HomeScreen() {
       showsVerticalScrollIndicator={false}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.4}
-      removeClippedSubviews={false}
-      nestedScrollEnabled
+      drawDistance={400}
       overScrollMode="never"
-      scrollEventThrottle={16}
     />
   );
 }

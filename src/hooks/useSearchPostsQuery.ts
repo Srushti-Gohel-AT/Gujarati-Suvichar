@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { searchPosts, type QuotePost } from '../api/posts';
-import { useFavorites } from '../context/FavoritesContext';
+import { useFavoriteActions } from '../context/FavoritesContext';
 
 export type SearchPostsQueryStatus =
   | 'idle'
@@ -28,7 +28,7 @@ export function useSearchPostsQuery(
   keyword: string,
   debounceMs = DEFAULT_DEBOUNCE_MS,
 ): SearchPostsQueryResult {
-  const { syncFavoritesFromServer } = useFavorites();
+  const { syncFavoritesFromServer } = useFavoriteActions();
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [posts, setPosts] = useState<QuotePost[]>([]);
   const [status, setStatus] = useState<SearchPostsQueryStatus>('idle');

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPosts, type QuotePost } from '../api/posts';
-import { useFavorites } from '../context/FavoritesContext';
+import { useFavoriteActions } from '../context/FavoritesContext';
 
 export type PostsQueryStatus = 'loading' | 'success' | 'error';
 
@@ -22,7 +22,7 @@ export function usePostsQuery(
   categoryId: string | number | null | undefined,
   enabled = true,
 ): PostsQueryResult {
-  const { syncFavoritesFromServer } = useFavorites();
+  const { syncFavoritesFromServer } = useFavoriteActions();
   const [posts, setPosts] = useState<QuotePost[]>([]);
   const [status, setStatus] = useState<PostsQueryStatus>('loading');
   const [error, setError] = useState<string | null>(null);

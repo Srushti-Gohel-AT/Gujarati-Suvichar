@@ -3,7 +3,7 @@ import {
   fetchFavoritePosts,
   type FavoritePostItem,
 } from '../api/favoritePosts';
-import { useFavorites } from '../context/FavoritesContext';
+import { useFavoriteActions } from '../context/FavoritesContext';
 
 export type FavoritePostsQueryStatus = 'loading' | 'success' | 'error';
 
@@ -20,7 +20,7 @@ export type FavoritePostsQueryResult = {
 export function useFavoritePostsQuery(
   enabled = true,
 ): FavoritePostsQueryResult {
-  const { syncFavoritesFromServer } = useFavorites();
+  const { syncFavoritesFromServer } = useFavoriteActions();
   const [items, setItems] = useState<FavoritePostItem[]>([]);
   const [status, setStatus] = useState<FavoritePostsQueryStatus>('loading');
   const [error, setError] = useState<string | null>(null);

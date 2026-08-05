@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchFeedPosts, type FeedPost } from '../api/feedPosts';
-import { useFavorites } from '../context/FavoritesContext';
+import { useFavoriteActions } from '../context/FavoritesContext';
 
 export type FeedPostsQueryStatus = 'loading' | 'success' | 'error';
 
@@ -23,7 +23,7 @@ export function useFeedPostsQuery(
   categoryId?: string | number | null,
   enabled = true,
 ): FeedPostsQueryResult {
-  const { syncFavoritesFromServer } = useFavorites();
+  const { syncFavoritesFromServer } = useFavoriteActions();
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [status, setStatus] = useState<FeedPostsQueryStatus>('loading');
   const [error, setError] = useState<string | null>(null);

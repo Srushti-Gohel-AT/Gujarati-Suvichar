@@ -1,12 +1,11 @@
 import type { StackScreenProps } from '@react-navigation/stack';
+import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
   Text,
   View,
-  type ListRenderItemInfo,
 } from 'react-native';
 import type { QuotePost } from '../api/posts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
@@ -41,16 +40,18 @@ export function CategoryQuotesScreen({ route }: Props) {
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<QuotePost>) => (
-      <PopularQuoteCard
-        quote={item}
-        analyticsScreen="category_quotes"
-        analyticsCategory={subcategoryName}
-        backgroundColor={
-          cardBackgroundById.get(item.id) ?? cardBackgrounds[0]
-        }
-      />
+      <View style={styles.cardWrap}>
+        <PopularQuoteCard
+          quote={item}
+          analyticsScreen="category_quotes"
+          analyticsCategory={subcategoryName}
+          backgroundColor={
+            cardBackgroundById.get(item.id) ?? cardBackgrounds[0]
+          }
+        />
+      </View>
     ),
-    [cardBackgroundById, cardBackgrounds, subcategoryName],
+    [cardBackgroundById, cardBackgrounds, styles.cardWrap, subcategoryName],
   );
 
   const onEndReached = useCallback(() => {
@@ -106,7 +107,7 @@ export function CategoryQuotesScreen({ route }: Props) {
   }, [loadingMore, styles.footerLoading, theme.colors.primary]);
 
   return (
-    <FlatList
+    <FlashList
       style={styles.container}
       contentContainerStyle={styles.content}
       data={status === 'success' ? posts : []}
@@ -117,7 +118,7 @@ export function CategoryQuotesScreen({ route }: Props) {
       showsVerticalScrollIndicator={false}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.4}
-      ItemSeparatorComponent={() => <View style={styles.separator} />}
+      drawDistance={400}
     />
   );
 }
@@ -137,8 +138,8 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingHorizontal: categories.sectionHorizontalPadding,
       flexGrow: 1,
     },
-    separator: {
-      height: popular.cardGap,
+    cardWrap: {
+      paddingBottom: popular.cardGap,
     },
     stateCenter: {
       flexGrow: 1,
