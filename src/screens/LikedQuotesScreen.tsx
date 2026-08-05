@@ -1,10 +1,11 @@
 import { useFocusEffect } from '@react-navigation/native';
-import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import { useCallback, useMemo, useRef } from 'react';
 import {
+  FlatList,
   Pressable,
   Text,
   View,
+  type ListRenderItemInfo,
 } from 'react-native';
 import type { FavoritePostItem } from '../api/favoritePosts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
@@ -90,11 +91,6 @@ export function LikedQuotesScreen() {
     [cardBackgroundById, cardBackgrounds, styles.cardWrap],
   );
 
-  const getItemType = useCallback(
-    (item: FavoritePostItem) => item.type,
-    [],
-  );
-
   if (status === 'loading' && items.length === 0) {
     return (
       <View style={styles.listPad}>
@@ -136,14 +132,18 @@ export function LikedQuotesScreen() {
 
   return (
     <View style={styles.container}>
-      <FlashList
+      <FlatList
         data={visibleItems}
         keyExtractor={keyExtractor}
         renderItem={renderItem}
-        getItemType={getItemType}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        drawDistance={400}
+        // Mixed quote/feed cards — FlatList avoids FlashList width/recycle glitches
+        // that clipped Gujarati text and briefly showed wrong counts.
+        removeClippedSubviews={false}
+        initialNumToRender={4}
+        windowSize={7}
+        maxToRenderPerBatch={4}
       />
     </View>
   );
@@ -157,10 +157,12 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     content: {
       paddingTop: 16,
-      paddingHorizontal: 16,
       paddingBottom: 24,
+      // Horizontal inset on each card wrap (not contentContainerStyle) so text
+      // width matches the visible card — FlashList padding clipped quote glyphs.
     },
     cardWrap: {
+      paddingHorizontal: 16,
       paddingBottom: 16,
     },
     listPad: {

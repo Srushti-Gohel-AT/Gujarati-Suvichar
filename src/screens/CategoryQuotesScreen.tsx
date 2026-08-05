@@ -135,10 +135,10 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     content: {
       paddingTop: popular.sectionTopPadding,
       paddingBottom: t.components.categoryGrid.paddingBottom,
-      paddingHorizontal: categories.sectionHorizontalPadding,
       flexGrow: 1,
     },
     cardWrap: {
+      paddingHorizontal: categories.sectionHorizontalPadding,
       paddingBottom: popular.cardGap,
     },
     stateCenter: {

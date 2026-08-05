@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   fetchFavoritePosts,
   type FavoritePostItem,
@@ -25,6 +25,8 @@ export function useFavoritePostsQuery(
   const [status, setStatus] = useState<FavoritePostsQueryStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [requestId, setRequestId] = useState(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   useEffect(() => {
     if (!enabled) {
@@ -32,7 +34,10 @@ export function useFavoritePostsQuery(
     }
 
     let cancelled = false;
-    setStatus('loading');
+    // Keep showing previous favorites while refreshing — avoids count/text flicker.
+    if (itemsRef.current.length === 0) {
+      setStatus('loading');
+    }
     setError(null);
 
     (async () => {
@@ -53,8 +58,10 @@ export function useFavoritePostsQuery(
         if (cancelled) {
           return;
         }
-        setItems([]);
-        setStatus('error');
+        if (itemsRef.current.length === 0) {
+          setItems([]);
+          setStatus('error');
+        }
         setError(
           err instanceof Error ? err.message : 'Failed to load favorites',
         );
