@@ -257,6 +257,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     void logPostEditStarted(analytics());
     navigateToRootScreen('QuoteCardEdit', {
       quoteId: quote.id,
+      quoteText: quote.shaayriText,
       backgroundColor: cardBg,
       analyticsScreen:
         analyticsScreen === 'home' ||
@@ -269,6 +270,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   }, [
     analytics,
     quote.id,
+    quote.shaayriText,
     cardBg,
     analyticsScreen,
     analyticsCategory,

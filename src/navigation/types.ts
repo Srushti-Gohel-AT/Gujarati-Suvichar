@@ -3,6 +3,8 @@ export type RootStackParamList = {
   LikedQuotes: undefined;
   QuoteCardEdit: {
     quoteId: string;
+    /** Raw quote text when opened from a live API post (not mock data). */
+    quoteText?: string;
     backgroundColor?: string;
     /** Analytics: source screen that opened edit. */
     analyticsScreen?: 'home' | 'category_quotes' | 'favorites';

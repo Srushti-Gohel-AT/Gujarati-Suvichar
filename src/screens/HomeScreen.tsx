@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -9,12 +10,13 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import { getHomeCategories, type Category } from '../api/categories';
-import type { QuotePost } from '../api/posts';
+import { ALL_POSTS_CATEGORY_ID, type QuotePost } from '../api/posts';
 import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
+import { PopularQuotesSkeleton } from '../components/PopularQuotesSkeleton';
 import { ReferralBanner } from '../components/ReferralBanner';
 import { useCategories } from '../context/CategoriesContext';
-import { POPULAR_QUOTES } from '../data/popularQuotes';
+import { usePostsQuery } from '../hooks/usePostsQuery';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { createThemedStyles, useTheme } from '../theme';
@@ -26,6 +28,14 @@ export function HomeScreen() {
   const cardBackgrounds = popular.cardBackgrounds;
   const { categories: allCategories, status: categoriesStatus } =
     useCategories();
+  const {
+    posts,
+    status: postsStatus,
+    refetch: refetchPosts,
+    loadMore,
+    loadingMore,
+    hasMore,
+  } = usePostsQuery(ALL_POSTS_CATEGORY_ID);
 
   const categories = useMemo(
     () => getHomeCategories(allCategories),
@@ -59,6 +69,12 @@ export function HomeScreen() {
     ),
     [cardBackgrounds, styles],
   );
+
+  const onEndReached = useCallback(() => {
+    if (hasMore && !loadingMore) {
+      loadMore();
+    }
+  }, [hasMore, loadMore, loadingMore]);
 
   const categoriesContent = useMemo(() => {
     if (categoriesStatus === 'loading') {
@@ -141,19 +157,63 @@ export function HomeScreen() {
     [categoriesContent, styles],
   );
 
+  const listEmpty = useMemo(() => {
+    if (postsStatus === 'loading') {
+      return <PopularQuotesSkeleton count={3} />;
+    }
+
+    if (postsStatus === 'error') {
+      return (
+        <View style={styles.postsState}>
+          <Text style={styles.postsStateText}>
+            {strings.screens.home.postsError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={refetchPosts}
+            style={({ pressed }) => [
+              styles.retryButton,
+              pressed && styles.retryButtonPressed,
+            ]}>
+            <Text style={styles.retryText}>{strings.screens.home.retry}</Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.postsState}>
+        <Text style={styles.postsStateText}>
+          {strings.screens.home.postsEmpty}
+        </Text>
+      </View>
+    );
+  }, [postsStatus, refetchPosts, styles]);
+
+  const listFooter = useMemo(() => {
+    if (!loadingMore) {
+      return <View style={styles.footerSpacer} />;
+    }
+    return (
+      <View style={styles.footerLoading}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
+  }, [loadingMore, styles, theme.colors.primary]);
+
   return (
     <FlatList
       style={styles.container}
-      data={POPULAR_QUOTES}
+      data={postsStatus === 'success' ? posts : []}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
       ListHeaderComponent={listHeader}
+      ListEmptyComponent={listEmpty}
+      ListFooterComponent={listFooter}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
-      // Small fixed list: keep rows mounted so Android doesn't recycle mid-fling.
-      initialNumToRender={POPULAR_QUOTES.length}
-      maxToRenderPerBatch={POPULAR_QUOTES.length}
-      windowSize={POPULAR_QUOTES.length + 2}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.4}
       removeClippedSubviews={false}
       nestedScrollEnabled
       overScrollMode="never"
@@ -173,6 +233,7 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     content: {
       paddingBottom: t.components.tabBar.scenePaddingBottom,
+      flexGrow: 1,
     },
     categoriesSection: {
       paddingTop: categories.sectionTopPadding,
@@ -236,6 +297,37 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     referralWrap: {
       marginBottom: popular.cardGap,
+    },
+    postsState: {
+      paddingHorizontal: categories.sectionHorizontalPadding,
+      paddingTop: t.spacing.lg,
+      alignItems: 'flex-start',
+      gap: t.spacing.md,
+    },
+    postsStateText: {
+      ...t.typography.body,
+      color: t.colors.textSecondary,
+    },
+    retryButton: {
+      paddingHorizontal: t.spacing.lg,
+      paddingVertical: t.spacing.sm,
+      borderRadius: t.radii.md,
+      backgroundColor: t.colors.primary,
+    },
+    retryButtonPressed: {
+      opacity: 0.8,
+    },
+    retryText: {
+      ...t.typography.body,
+      color: t.colors.onPrimary,
+      fontWeight: '600',
+    },
+    footerSpacer: {
+      height: t.spacing.sm,
+    },
+    footerLoading: {
+      paddingVertical: t.spacing.lg,
+      alignItems: 'center',
     },
   }));
 }

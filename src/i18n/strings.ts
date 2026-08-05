@@ -17,6 +17,9 @@ export const strings = {
       categoriesError: 'શ્રેણીઓ લોડ થઈ શકી નહીં',
       categoriesEmpty: 'કોઈ શ્રેણી ઉપલબ્ધ નથી',
       popularTitle: 'લોકપ્રિય સુવિચાર',
+      postsError: 'સુવિચાર લોડ થઈ શક્યા નહીં',
+      postsEmpty: 'કોઈ સુવિચાર ઉપલબ્ધ નથી',
+      retry: 'ફરી પ્રયાસ કરો',
     },
     categories: {
       title: 'શ્રેણીઓ',
@@ -34,10 +37,15 @@ export const strings = {
     },
     categoryQuotes: {
       empty: 'કોઈ સુવિચાર ઉપલબ્ધ નથી',
+      loadError: 'સુવિચાર લોડ થઈ શક્યા નહીં',
+      retry: 'ફરી પ્રયાસ કરો',
     },
     posts: {
       title: 'પોસ્ટ ફીડ',
       subtitle: 'Browse posts',
+      loadError: 'પોસ્ટ લોડ થઈ શકી નહીં',
+      empty: 'કોઈ પોસ્ટ ઉપલબ્ધ નથી',
+      retry: 'ફરી પ્રયાસ કરો',
     },
     likedQuotes: {
       title: 'મનપસંદ સુવિચાર',

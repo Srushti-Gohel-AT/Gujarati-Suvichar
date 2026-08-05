@@ -179,6 +179,7 @@ export function QuoteCardEditScreen() {
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
 
   const quoteId = route.params?.quoteId;
+  const quoteTextParam = route.params?.quoteText;
   const initialBackground = route.params?.backgroundColor;
   const analyticsCategory = route.params?.analyticsCategory;
   const sourceAnalyticsScreen = route.params?.analyticsScreen;
@@ -193,13 +194,22 @@ export function QuoteCardEditScreen() {
     [quoteId, analyticsCategory, sourceAnalyticsScreen],
   );
 
-  const quote = useMemo(
-    () =>
-      quoteId
-        ? POPULAR_QUOTES.find(item => item.id === quoteId)
-        : undefined,
-    [quoteId],
-  );
+  const quote = useMemo(() => {
+    if (quoteId && quoteTextParam) {
+      return {
+        id: quoteId,
+        shaayriText: quoteTextParam,
+        favoriteCount: 0,
+        shareCount: 0,
+        copyCount: 0,
+        downloadCount: 0,
+        isFavorite: false,
+      };
+    }
+    return quoteId
+      ? POPULAR_QUOTES.find(item => item.id === quoteId)
+      : undefined;
+  }, [quoteId, quoteTextParam]);
 
   const fallbackColor =
     initialBackground ??

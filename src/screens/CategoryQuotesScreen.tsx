@@ -1,8 +1,17 @@
 import type { StackScreenProps } from '@react-navigation/stack';
-import { useMemo } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useMemo } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  Text,
+  View,
+  type ListRenderItemInfo,
+} from 'react-native';
+import type { QuotePost } from '../api/posts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
-import { getQuotesBySubcategoryId } from '../data/categoryQuotes';
+import { PopularQuotesSkeleton } from '../components/PopularQuotesSkeleton';
+import { usePostsQuery } from '../hooks/usePostsQuery';
 import { strings } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { createThemedStyles, useTheme } from '../theme';
@@ -13,42 +22,91 @@ export function CategoryQuotesScreen({ route }: Props) {
   const { subcategoryId, subcategoryName } = route.params;
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
+  const cardBackgrounds = theme.components.homePopularQuote.cardBackgrounds;
 
-  const quotes = useMemo(
-    () => getQuotesBySubcategoryId(subcategoryId),
-    [subcategoryId],
+  const { posts, status, refetch, loadMore, loadingMore, hasMore } =
+    usePostsQuery(subcategoryId);
+
+  const keyExtractor = useCallback((item: QuotePost) => item.id, []);
+
+  const renderItem = useCallback(
+    ({ item, index }: ListRenderItemInfo<QuotePost>) => (
+      <PopularQuoteCard
+        quote={item}
+        analyticsScreen="category_quotes"
+        analyticsCategory={subcategoryName}
+        backgroundColor={cardBackgrounds[index % cardBackgrounds.length]}
+      />
+    ),
+    [cardBackgrounds, subcategoryName],
   );
 
+  const onEndReached = useCallback(() => {
+    if (hasMore && !loadingMore) {
+      loadMore();
+    }
+  }, [hasMore, loadMore, loadingMore]);
+
+  const listEmpty = useMemo(() => {
+    if (status === 'loading') {
+      return <PopularQuotesSkeleton count={3} />;
+    }
+
+    if (status === 'error') {
+      return (
+        <View style={styles.stateCenter}>
+          <Text style={styles.stateText}>
+            {strings.screens.categoryQuotes.loadError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={refetch}
+            style={({ pressed }) => [
+              styles.retryButton,
+              pressed && styles.retryButtonPressed,
+            ]}>
+            <Text style={styles.retryText}>
+              {strings.screens.categoryQuotes.retry}
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.stateCenter}>
+        <Text style={styles.stateText}>
+          {strings.screens.categoryQuotes.empty}
+        </Text>
+      </View>
+    );
+  }, [refetch, status, styles]);
+
+  const listFooter = useMemo(() => {
+    if (!loadingMore) {
+      return null;
+    }
+    return (
+      <View style={styles.footerLoading}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
+  }, [loadingMore, styles.footerLoading, theme.colors.primary]);
+
   return (
-    <ScrollView
+    <FlatList
       style={styles.container}
       contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}>
-      {quotes.length === 0 ? (
-        <View style={styles.emptyRow}>
-          <Text style={styles.emptyText}>
-            {strings.screens.categoryQuotes.empty}
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.cardList}>
-          {quotes.map((quote, index) => (
-            <PopularQuoteCard
-              key={quote.id}
-              quote={quote}
-              analyticsScreen="category_quotes"
-              analyticsCategory={subcategoryName}
-              backgroundColor={
-                theme.components.homePopularQuote.cardBackgrounds[
-                  index %
-                    theme.components.homePopularQuote.cardBackgrounds.length
-                ]
-              }
-            />
-          ))}
-        </View>
-      )}
-    </ScrollView>
+      data={status === 'success' ? posts : []}
+      keyExtractor={keyExtractor}
+      renderItem={renderItem}
+      ListEmptyComponent={listEmpty}
+      ListFooterComponent={listFooter}
+      showsVerticalScrollIndicator={false}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.4}
+      ItemSeparatorComponent={() => <View style={styles.separator} />}
+    />
   );
 }
 
@@ -64,23 +122,42 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     content: {
       paddingTop: popular.sectionTopPadding,
       paddingBottom: t.components.categoryGrid.paddingBottom,
+      paddingHorizontal: categories.sectionHorizontalPadding,
       flexGrow: 1,
     },
-    cardList: {
-      paddingHorizontal: categories.sectionHorizontalPadding,
-      gap: popular.cardGap,
+    separator: {
+      height: popular.cardGap,
     },
-    emptyRow: {
-      flex: 1,
+    stateCenter: {
+      flexGrow: 1,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: t.spacing.lg,
       paddingTop: t.spacing.xxl,
+      gap: t.spacing.md,
     },
-    emptyText: {
+    stateText: {
       ...t.typography.body,
       color: t.colors.textSecondary,
       textAlign: 'center',
+    },
+    retryButton: {
+      paddingHorizontal: t.spacing.lg,
+      paddingVertical: t.spacing.sm,
+      borderRadius: t.radii.md,
+      backgroundColor: t.colors.primary,
+    },
+    retryButtonPressed: {
+      opacity: 0.8,
+    },
+    retryText: {
+      ...t.typography.body,
+      color: t.colors.onPrimary,
+      fontWeight: '600',
+    },
+    footerLoading: {
+      paddingVertical: t.spacing.lg,
+      alignItems: 'center',
     },
   }));
 }
