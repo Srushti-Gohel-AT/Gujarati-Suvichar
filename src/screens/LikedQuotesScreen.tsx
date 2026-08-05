@@ -1,58 +1,81 @@
-import { useCallback, useMemo } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useMemo, useRef } from 'react';
+import {
+  FlatList,
+  Pressable,
+  Text,
+  View,
+  type ListRenderItemInfo,
+} from 'react-native';
+import type { FavoritePostItem } from '../api/favoritePosts';
 import { PopularQuoteCard } from '../components/PopularQuoteCard';
+import { PopularQuotesSkeleton } from '../components/PopularQuotesSkeleton';
 import { PostFeedCard } from '../components/PostFeedCard';
 import { useFavorites } from '../context/FavoritesContext';
-import { POST_FEED_DATA, type PostFeedItem } from '../data/postFeed';
-import { POPULAR_QUOTES } from '../data/popularQuotes';
+import { useFavoritePostsQuery } from '../hooks/useFavoritePostsQuery';
 import { strings } from '../i18n';
 import { createThemedStyles, useTheme } from '../theme';
-import type { QuotePost } from '../api/posts';
-
-type LikedItem =
-  | { type: 'quote'; data: QuotePost }
-  | { type: 'post'; data: PostFeedItem };
+import {
+  assignQuoteCardBackgrounds,
+  quoteCardBackgroundForId,
+} from '../utils/quoteCardBackground';
 
 export function LikedQuotesScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
-  const { favoriteIds } = useFavorites();
+  const cardBackgrounds = theme.components.homePopularQuote.cardBackgrounds;
+  const { isFavorite } = useFavorites();
+  const { items, status, refetch } = useFavoritePostsQuery();
+  const isFirstFocusRef = useRef(true);
 
-  const likedItems = useMemo<LikedItem[]>(() => {
-    const items: LikedItem[] = [];
-    for (const quote of POPULAR_QUOTES) {
-      if (favoriteIds.has(quote.id)) {
-        items.push({ type: 'quote', data: quote });
+  useFocusEffect(
+    useCallback(() => {
+      if (isFirstFocusRef.current) {
+        isFirstFocusRef.current = false;
+        return;
       }
-    }
-    for (const post of POST_FEED_DATA) {
-      if (favoriteIds.has(post.id)) {
-        items.push({ type: 'post', data: post });
-      }
-    }
-    return items;
-  }, [favoriteIds]);
+      refetch();
+    }, [refetch]),
+  );
+
+  // Hide items the user unliked this session (local toggle) until next refetch.
+  const visibleItems = useMemo(
+    () => items.filter(item => isFavorite(item.data.id)),
+    [items, isFavorite],
+  );
+
+  const cardBackgroundById = useMemo(
+    () =>
+      assignQuoteCardBackgrounds(
+        visibleItems
+          .filter(item => item.type === 'quote')
+          .map(item => item.data.id),
+        cardBackgrounds,
+      ),
+    [visibleItems, cardBackgrounds],
+  );
+
+  const keyExtractor = useCallback(
+    (item: FavoritePostItem) => `${item.type}-${item.data.id}`,
+    [],
+  );
 
   const renderItem = useCallback(
-    ({ item }: { item: LikedItem }) => {
+    ({ item }: ListRenderItemInfo<FavoritePostItem>) => {
       if (item.type === 'quote') {
-        const originalIndex = POPULAR_QUOTES.findIndex(
-          quote => quote.id === item.data.id,
-        );
         return (
           <PopularQuoteCard
             quote={item.data}
             analyticsScreen="favorites"
             analyticsCategory="favorites"
             backgroundColor={
-              theme.components.homePopularQuote.cardBackgrounds[
-                originalIndex %
-                  theme.components.homePopularQuote.cardBackgrounds.length
-              ]
+              cardBackgroundById.get(item.data.id) ??
+              quoteCardBackgroundForId(item.data.id, cardBackgrounds)
             }
           />
         );
       }
+
       return (
         <PostFeedCard
           post={item.data}
@@ -61,10 +84,39 @@ export function LikedQuotesScreen() {
         />
       );
     },
-    [theme],
+    [cardBackgroundById, cardBackgrounds],
   );
 
-  if (likedItems.length === 0) {
+  if (status === 'loading' && items.length === 0) {
+    return (
+      <View style={styles.listPad}>
+        <PopularQuotesSkeleton count={3} />
+      </View>
+    );
+  }
+
+  if (status === 'error' && items.length === 0) {
+    return (
+      <View style={styles.stateContainer}>
+        <Text style={styles.stateText}>
+          {strings.screens.likedQuotes.loadError}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={refetch}
+          style={({ pressed }) => [
+            styles.retryButton,
+            pressed && styles.retryButtonPressed,
+          ]}>
+          <Text style={styles.retryText}>
+            {strings.screens.likedQuotes.retry}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (visibleItems.length === 0) {
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyText}>
@@ -77,8 +129,8 @@ export function LikedQuotesScreen() {
   return (
     <View style={styles.container}>
       <FlatList
-        data={likedItems}
-        keyExtractor={item => item.data.id}
+        data={visibleItems}
+        keyExtractor={keyExtractor}
         renderItem={renderItem}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -99,6 +151,11 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       paddingBottom: 24,
       gap: 16,
     },
+    listPad: {
+      flex: 1,
+      backgroundColor: t.colors.surface,
+      paddingTop: 16,
+    },
     emptyContainer: {
       flex: 1,
       alignItems: 'center',
@@ -110,6 +167,33 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
       ...t.typography.body,
       color: t.colors.textSecondary,
       textAlign: 'center',
+    },
+    stateContainer: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: t.colors.surface,
+      paddingHorizontal: 32,
+      gap: 12,
+    },
+    stateText: {
+      ...t.typography.body,
+      color: t.colors.textSecondary,
+      textAlign: 'center',
+    },
+    retryButton: {
+      paddingHorizontal: t.spacing.lg,
+      paddingVertical: t.spacing.sm,
+      borderRadius: t.radii.md,
+      backgroundColor: t.colors.primary,
+    },
+    retryButtonPressed: {
+      opacity: 0.8,
+    },
+    retryText: {
+      ...t.typography.body,
+      color: t.colors.onPrimary,
+      fontWeight: '600',
     },
   }));
 }

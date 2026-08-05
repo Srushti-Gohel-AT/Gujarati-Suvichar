@@ -57,6 +57,8 @@ import type {
   AppliedBackground,
   QuoteTextAlign,
 } from '../types/quoteCardStyle';
+import { addShareCount } from '../api/postCounts';
+import { createEditedImagePost } from '../api/editedImagePosts';
 import { shareQuoteImage } from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
@@ -374,6 +376,13 @@ export function QuoteCardEditScreen() {
       if (!base64) return;
       const didShare = await shareQuoteImage(base64, quoteId ?? 'edit');
       if (!didShare) return;
+      if (quoteId) {
+        void addShareCount(quoteId).catch(() => {});
+        void createEditedImagePost({
+          postId: quoteId,
+          imageBase64: base64,
+        }).catch(() => {});
+      }
       void logPostEditShared(editAnalytics());
       showToast(strings.actions.shared);
     } catch (e: unknown) {

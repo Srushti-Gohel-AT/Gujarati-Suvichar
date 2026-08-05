@@ -124,7 +124,6 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
     decrementCopyCount,
     downloadCounts,
     incrementDownloadCount,
-    decrementDownloadCount,
     shareCounts,
     incrementShareCount,
   } = useFavorites();
@@ -132,6 +131,10 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   // Local override so the heart flips on tap before every Home card re-renders.
   const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
   const liked = likedOverride ?? likedFromContext;
+  // favoriteCount from API already reflects server isFavorite; only adjust on local toggle.
+  const displayedFavoriteCount =
+    quote.favoriteCount +
+    (liked === quote.isFavorite ? 0 : liked ? 1 : -1);
 
   useEffect(() => {
     setLikedOverride(null);
@@ -208,31 +211,21 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   ]);
 
   const onDownloadPress = useCallback(async () => {
-    incrementDownloadCount(quote.id);
     try {
       const base64 = await captureContent({
         format: 'jpg',
         quality: 0.92,
         result: 'base64',
       });
-      if (!base64) {
-        decrementDownloadCount(quote.id);
-        return;
-      }
+      if (!base64) return;
       await downloadQuoteImage(base64, quote.id);
+      incrementDownloadCount(quote.id);
       void logPostDownloaded(analytics());
       showToast(strings.actions.downloaded);
     } catch {
-      decrementDownloadCount(quote.id);
       showToast(strings.actions.downloadFailed);
     }
-  }, [
-    quote.id,
-    incrementDownloadCount,
-    decrementDownloadCount,
-    captureContent,
-    analytics,
-  ]);
+  }, [quote.id, incrementDownloadCount, captureContent, analytics]);
 
   const onSharePress = useCallback(async () => {
     try {
@@ -293,7 +286,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   const actions: ActionItem[] = [
     {
       key: 'favorite',
-      count: liked ? quote.favoriteCount + 1 : quote.favoriteCount,
+      count: displayedFavoriteCount,
       accessibilityLabel: liked ? 'Unlike' : 'Like',
       icon: liked ? (
         <QuoteHeartFilledIcon size={layout.actionIconSize} />

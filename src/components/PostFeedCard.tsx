@@ -1,4 +1,5 @@
 import Clipboard from '@react-native-clipboard/clipboard';
+import { BlurView } from '@react-native-community/blur';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Image,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
+import type { FeedPost } from '../api/feedPosts';
 import {
   contentParams,
   logFeedCopied,
@@ -37,7 +39,7 @@ import {
 } from './icons';
 
 type PostFeedCardProps = {
-  post: PostFeedItem;
+  post: PostFeedItem | FeedPost;
   analyticsScreen?: AnalyticsScreen;
   analyticsCategory?: string;
 };
@@ -57,6 +59,8 @@ export const PostFeedCard = memo(function PostFeedCard({
 }: PostFeedCardProps) {
   const { theme } = useTheme();
   const actionBar = theme.components.homePopularQuote;
+  const categoryGrid = theme.components.categoryGrid;
+  const { tabBar } = theme.colors;
   const cardHeight = theme.components.postFeed.cardHeight;
   const styles = useMemo(() => createCardStyles(theme), [theme]);
   const {
@@ -67,13 +71,15 @@ export const PostFeedCard = memo(function PostFeedCard({
     decrementCopyCount,
     downloadCounts,
     incrementDownloadCount,
-    decrementDownloadCount,
     shareCounts,
     incrementShareCount,
   } = useFavorites();
   const likedFromContext = isFavorite(post.id);
   const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
   const liked = likedOverride ?? likedFromContext;
+  const displayedFavoriteCount =
+    post.favoriteCount +
+    (liked === post.isFavorite ? 0 : liked ? 1 : -1);
 
   useEffect(() => {
     setLikedOverride(null);
@@ -81,6 +87,11 @@ export const PostFeedCard = memo(function PostFeedCard({
 
   const imageRef = useRef<View>(null);
   const [cardWidth, setCardWidth] = useState(0);
+
+  // Mock assets ship a distinct pre-blurred image; API posts reuse the sharp URI.
+  const hasDistinctBlurImage = post.blurImage !== post.image;
+  const usePreblurredAndroid =
+    Platform.OS === 'android' && hasDistinctBlurImage;
 
   const analytics = useCallback(
     () => contentParams(post.id, analyticsScreen, analyticsCategory),
@@ -125,25 +136,21 @@ export const PostFeedCard = memo(function PostFeedCard({
   }, [post.id, incrementCopyCount, decrementCopyCount, analytics]);
 
   const onDownloadPress = useCallback(async () => {
-    incrementDownloadCount(post.id);
     try {
-      if (!imageRef.current) {
-        decrementDownloadCount(post.id);
-        return;
-      }
+      if (!imageRef.current) return;
       const base64 = await captureRef(imageRef, {
         format: 'jpg',
         quality: 0.92,
         result: 'base64',
       });
       await downloadQuoteImage(base64, post.id);
+      incrementDownloadCount(post.id);
       void logFeedDownloaded(analytics());
       showToast(strings.actions.downloaded);
     } catch {
-      decrementDownloadCount(post.id);
       showToast(strings.actions.downloadFailed);
     }
-  }, [post.id, incrementDownloadCount, decrementDownloadCount, analytics]);
+  }, [post.id, incrementDownloadCount, analytics]);
 
   const onSharePress = useCallback(async () => {
     try {
@@ -167,7 +174,7 @@ export const PostFeedCard = memo(function PostFeedCard({
   const actions: ActionItem[] = [
     {
       key: 'favorite',
-      count: liked ? post.favoriteCount + 1 : post.favoriteCount,
+      count: displayedFavoriteCount,
       accessibilityLabel: liked ? 'Unlike' : 'Like',
       icon: liked ? (
         <QuoteHeartFilledIcon size={actionBar.actionIconSize} />
@@ -237,11 +244,11 @@ export const PostFeedCard = memo(function PostFeedCard({
       </View>
       <View style={styles.actionBar}>
         {/*
-          Frosted bottom bar without live BlurView (that re-snapshots on scroll).
-          Same technique as CategoryGridCard on Android: a pre-blurred full-card
-          image, bottom-anchored, clipped by the action bar's overflow:hidden.
+          Same frost as CategoryGridCard:
+          - Android + distinct blur asset → pre-blurred image strip
+          - otherwise live BlurView (API remote images have no blur asset)
         */}
-        {cardWidth > 0 ? (
+        {usePreblurredAndroid && cardWidth > 0 ? (
           <Image
             source={post.blurImage}
             resizeMode="cover"
@@ -252,7 +259,15 @@ export const PostFeedCard = memo(function PostFeedCard({
               { width: cardWidth, height: cardHeight },
             ]}
           />
-        ) : null}
+        ) : (
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            blurType={tabBar.blurType}
+            blurAmount={categoryGrid.overlayBlurAmountIos}
+            reducedTransparencyFallbackColor={categoryGrid.overlayTint}
+            overlayColor="transparent"
+          />
+        )}
         <View pointerEvents="none" style={styles.actionBarTint} />
         <View pointerEvents="none" style={styles.actionBarTopBorder} />
         {actions.map(action => (

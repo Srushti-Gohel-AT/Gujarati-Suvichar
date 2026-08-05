@@ -20,6 +20,7 @@ import { usePostsQuery } from '../hooks/usePostsQuery';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { createThemedStyles, useTheme } from '../theme';
+import { assignQuoteCardBackgrounds } from '../utils/quoteCardBackground';
 
 export function HomeScreen() {
   const { theme } = useTheme();
@@ -40,6 +41,15 @@ export function HomeScreen() {
   const categories = useMemo(
     () => getHomeCategories(allCategories),
     [allCategories],
+  );
+
+  const cardBackgroundById = useMemo(
+    () =>
+      assignQuoteCardBackgrounds(
+        posts.map(post => post.id),
+        cardBackgrounds,
+      ),
+    [posts, cardBackgrounds],
   );
 
   const openSubcategories = useCallback((category: Category) => {
@@ -63,11 +73,13 @@ export function HomeScreen() {
           quote={item}
           analyticsScreen="home"
           analyticsCategory="popular"
-          backgroundColor={cardBackgrounds[index % cardBackgrounds.length]}
+          backgroundColor={
+            cardBackgroundById.get(item.id) ?? cardBackgrounds[0]
+          }
         />
       </View>
     ),
-    [cardBackgrounds, styles],
+    [cardBackgroundById, cardBackgrounds, styles],
   );
 
   const onEndReached = useCallback(() => {

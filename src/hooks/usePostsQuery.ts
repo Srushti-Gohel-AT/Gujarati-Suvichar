@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchPosts, type QuotePost } from '../api/posts';
+import { useFavorites } from '../context/FavoritesContext';
 
 export type PostsQueryStatus = 'loading' | 'success' | 'error';
 
@@ -21,6 +22,7 @@ export function usePostsQuery(
   categoryId: string | number | null | undefined,
   enabled = true,
 ): PostsQueryResult {
+  const { syncFavoritesFromServer } = useFavorites();
   const [posts, setPosts] = useState<QuotePost[]>([]);
   const [status, setStatus] = useState<PostsQueryStatus>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,7 @@ export function usePostsQuery(
         }
         hasPostsRef.current = result.posts.length > 0;
         setPosts(result.posts);
+        syncFavoritesFromServer(result.posts);
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
         setStatus('success');
@@ -87,7 +90,7 @@ export function usePostsQuery(
     return () => {
       cancelled = true;
     };
-  }, [categoryId, enabled, requestId]);
+  }, [categoryId, enabled, requestId, syncFavoritesFromServer]);
 
   const refetch = useCallback(() => {
     setRequestId(prev => prev + 1);
@@ -116,6 +119,7 @@ export function usePostsQuery(
           const appended = result.posts.filter(item => !seen.has(item.id));
           return appended.length > 0 ? [...prev, ...appended] : prev;
         });
+        syncFavoritesFromServer(result.posts);
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
       } catch {
@@ -125,7 +129,14 @@ export function usePostsQuery(
         setLoadingMore(false);
       }
     })();
-  }, [categoryId, enabled, page, status, totalPages]);
+  }, [
+    categoryId,
+    enabled,
+    page,
+    status,
+    totalPages,
+    syncFavoritesFromServer,
+  ]);
 
   return {
     posts,

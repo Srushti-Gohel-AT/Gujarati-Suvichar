@@ -44,7 +44,14 @@ export type FetchPostsResult = {
   totalPages: number;
 };
 
+export type SearchPostsParams = {
+  keyword: string;
+  page?: number;
+  deviceId?: string;
+};
+
 const POSTS_ENDPOINT = `${API_BASE_URL}/getPost.php`;
+const SEARCH_POSTS_ENDPOINT = `${API_BASE_URL}/searchPost.php`;
 
 function toNumber(value: unknown, fallback = 0): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -64,6 +71,29 @@ function mapPost(item: ApiPost): QuotePost {
     copyCount: toNumber(item.copyCount),
     downloadCount: toNumber(item.downloadCount),
     isFavorite: toBoolean(item.isFavorite),
+  };
+}
+
+function parsePostsPage(
+  payload: GetPostResponse,
+  page: number,
+): FetchPostsResult {
+  // Empty search/category filters return status 0 + "No data found".
+  if (payload.status === 0) {
+    return { posts: [], currentPage: page, totalPages: 1 };
+  }
+
+  if (payload.status !== 1 || !Array.isArray(payload.data)) {
+    throw new Error(payload.message || 'Failed to load posts');
+  }
+
+  const currentPage = toNumber(payload.CurrentPage, page);
+  const totalPages = Math.max(toNumber(payload.TotalPage, currentPage), 1);
+
+  return {
+    posts: payload.data.map(mapPost),
+    currentPage,
+    totalPages,
   };
 }
 
@@ -92,17 +122,39 @@ export async function fetchPosts(
   }
 
   const payload = (await response.json()) as GetPostResponse;
+  return parsePostsPage(payload, page);
+}
 
-  if (payload.status !== 1 || !Array.isArray(payload.data)) {
-    throw new Error(payload.message || 'Failed to load posts');
+/** Searches quotes via searchPost.php. */
+export async function searchPosts(
+  params: SearchPostsParams,
+): Promise<FetchPostsResult> {
+  const keyword = params.keyword.trim();
+  const page = params.page ?? 1;
+
+  if (!keyword) {
+    return { posts: [], currentPage: 1, totalPages: 1 };
   }
 
-  const currentPage = toNumber(payload.CurrentPage, page);
-  const totalPages = Math.max(toNumber(payload.TotalPage, currentPage), 1);
+  const deviceId = params.deviceId ?? (await getDeviceId());
 
-  return {
-    posts: payload.data.map(mapPost),
-    currentPage,
-    totalPages,
-  };
+  const url =
+    `${SEARCH_POSTS_ENDPOINT}` +
+    `?keyword=${encodeURIComponent(keyword)}` +
+    `&deviceId=${encodeURIComponent(deviceId)}` +
+    `&page=${encodeURIComponent(String(page))}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Search request failed (${response.status})`);
+  }
+
+  const payload = (await response.json()) as GetPostResponse;
+  return parsePostsPage(payload, page);
 }

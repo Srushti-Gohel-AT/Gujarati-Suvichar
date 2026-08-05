@@ -29,6 +29,9 @@ export const strings = {
       retry: 'ફરી પ્રયાસ કરો',
       empty: 'કોઈ શ્રેણી ઉપલબ્ધ નથી',
       filterEmpty: 'કોઈ પરિણામ મળ્યું નથી',
+      searchError: 'શોધ નિષ્ફળ ગઈ',
+      searchEmpty: 'કોઈ સુવિચાર મળ્યો નથી',
+      suggestionsTitle: 'સૂચનો',
     },
     subcategories: {
       loadError: 'ઉપશ્રેણીઓ લોડ થઈ શકી નહીં',
@@ -50,6 +53,8 @@ export const strings = {
     likedQuotes: {
       title: 'મનપસંદ સુવિચાર',
       subtitle: 'તમારા મનપસંદ સુવિચાર અહીં દેખાશે',
+      loadError: 'મનપસંદ સુવિચાર લોડ થઈ શક્યા નહીં',
+      retry: 'ફરી પ્રયાસ કરો',
     },
   },
   navigation: {

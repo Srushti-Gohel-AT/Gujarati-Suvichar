@@ -1,4 +1,5 @@
 import { NavigationContainer } from '@react-navigation/native';
+import { useEffect } from 'react';
 import { StatusBar } from 'react-native';
 import BootSplash from 'react-native-bootsplash';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -8,10 +9,15 @@ import { FavoritesProvider } from './src/context/FavoritesContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { navigationRef } from './src/navigation/rootNavigation';
 import { ThemeProvider, useNavigationTheme, useTheme } from './src/theme';
+import { syncPushNotificationStatus } from './src/utils/pushNotificationPreference';
 
 function AppContent() {
   const { isDark, theme } = useTheme();
   const navigationTheme = useNavigationTheme();
+
+  useEffect(() => {
+    void syncPushNotificationStatus().catch(() => {});
+  }, []);
 
   return (
     <>

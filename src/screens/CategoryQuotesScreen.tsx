@@ -15,6 +15,7 @@ import { usePostsQuery } from '../hooks/usePostsQuery';
 import { strings } from '../i18n';
 import type { RootStackParamList } from '../navigation/types';
 import { createThemedStyles, useTheme } from '../theme';
+import { assignQuoteCardBackgrounds } from '../utils/quoteCardBackground';
 
 type Props = StackScreenProps<RootStackParamList, 'CategoryQuotes'>;
 
@@ -27,18 +28,29 @@ export function CategoryQuotesScreen({ route }: Props) {
   const { posts, status, refetch, loadMore, loadingMore, hasMore } =
     usePostsQuery(subcategoryId);
 
+  const cardBackgroundById = useMemo(
+    () =>
+      assignQuoteCardBackgrounds(
+        posts.map(post => post.id),
+        cardBackgrounds,
+      ),
+    [posts, cardBackgrounds],
+  );
+
   const keyExtractor = useCallback((item: QuotePost) => item.id, []);
 
   const renderItem = useCallback(
-    ({ item, index }: ListRenderItemInfo<QuotePost>) => (
+    ({ item }: ListRenderItemInfo<QuotePost>) => (
       <PopularQuoteCard
         quote={item}
         analyticsScreen="category_quotes"
         analyticsCategory={subcategoryName}
-        backgroundColor={cardBackgrounds[index % cardBackgrounds.length]}
+        backgroundColor={
+          cardBackgroundById.get(item.id) ?? cardBackgrounds[0]
+        }
       />
     ),
-    [cardBackgrounds, subcategoryName],
+    [cardBackgroundById, cardBackgrounds, subcategoryName],
   );
 
   const onEndReached = useCallback(() => {

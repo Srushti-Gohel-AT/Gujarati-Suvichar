@@ -1,5 +1,6 @@
 import { useCallback, useMemo, type ReactNode } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -9,11 +10,13 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import { getHomeCategories, type Category } from '../api/categories';
+import type { FeedPost } from '../api/feedPosts';
 import { HomeCategoriesSkeleton } from '../components/HomeCategoriesSkeleton';
 import { PostFeedCard } from '../components/PostFeedCard';
+import { PostFeedSkeleton } from '../components/PostFeedSkeleton';
 import { ReferralBanner } from '../components/ReferralBanner';
 import { useCategories } from '../context/CategoriesContext';
-import { POST_FEED_DATA, type PostFeedItem } from '../data/postFeed';
+import { useFeedPostsQuery } from '../hooks/useFeedPostsQuery';
 import { strings } from '../i18n';
 import { navigateToRootScreen } from '../navigation/rootNavigation';
 import { createThemedStyles, useTheme } from '../theme';
@@ -23,6 +26,14 @@ export function PostsScreen() {
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
   const { categories: allCategories, status: categoriesStatus } =
     useCategories();
+  const {
+    posts,
+    status: postsStatus,
+    refetch: refetchPosts,
+    loadMore,
+    loadingMore,
+    hasMore,
+  } = useFeedPostsQuery();
 
   const categories = useMemo(
     () => getHomeCategories(allCategories),
@@ -36,10 +47,10 @@ export function PostsScreen() {
     });
   }, []);
 
-  const keyExtractor = useCallback((item: PostFeedItem) => item.id, []);
+  const keyExtractor = useCallback((item: FeedPost) => item.id, []);
 
   const renderItem = useCallback(
-    ({ item, index }: ListRenderItemInfo<PostFeedItem>) => (
+    ({ item, index }: ListRenderItemInfo<FeedPost>) => (
       <View style={styles.cardWrap}>
         {index > 0 && index % 6 === 0 ? (
           <View style={styles.referralWrap}>
@@ -49,12 +60,18 @@ export function PostsScreen() {
         <PostFeedCard
           post={item}
           analyticsScreen="feed"
-          analyticsCategory="feed"
+          analyticsCategory={item.categoryName ?? 'feed'}
         />
       </View>
     ),
     [styles],
   );
+
+  const onEndReached = useCallback(() => {
+    if (hasMore && !loadingMore) {
+      loadMore();
+    }
+  }, [hasMore, loadMore, loadingMore]);
 
   const listHeader = useMemo(() => {
     let categoriesContent: ReactNode;
@@ -119,19 +136,63 @@ export function PostsScreen() {
     return <View style={styles.categoriesSection}>{categoriesContent}</View>;
   }, [categories, categoriesStatus, openSubcategories, styles]);
 
+  const listEmpty = useMemo(() => {
+    if (postsStatus === 'loading') {
+      return <PostFeedSkeleton count={3} />;
+    }
+
+    if (postsStatus === 'error') {
+      return (
+        <View style={styles.postsState}>
+          <Text style={styles.postsStateText}>
+            {strings.screens.posts.loadError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={refetchPosts}
+            style={({ pressed }) => [
+              styles.retryButton,
+              pressed && styles.retryButtonPressed,
+            ]}>
+            <Text style={styles.retryText}>{strings.screens.posts.retry}</Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.postsState}>
+        <Text style={styles.postsStateText}>
+          {strings.screens.posts.empty}
+        </Text>
+      </View>
+    );
+  }, [postsStatus, refetchPosts, styles]);
+
+  const listFooter = useMemo(() => {
+    if (!loadingMore) {
+      return <View style={styles.footerSpacer} />;
+    }
+    return (
+      <View style={styles.footerLoading}>
+        <ActivityIndicator color={theme.colors.primary} />
+      </View>
+    );
+  }, [loadingMore, styles, theme.colors.primary]);
+
   return (
     <FlatList
       style={styles.container}
-      data={POST_FEED_DATA}
+      data={postsStatus === 'success' ? posts : []}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
       ListHeaderComponent={listHeader}
+      ListEmptyComponent={listEmpty}
+      ListFooterComponent={listFooter}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
-      // Match Home: keep rows mounted so Android doesn't recycle mid-fling.
-      initialNumToRender={POST_FEED_DATA.length}
-      maxToRenderPerBatch={POST_FEED_DATA.length}
-      windowSize={POST_FEED_DATA.length + 2}
+      onEndReached={onEndReached}
+      onEndReachedThreshold={0.4}
       removeClippedSubviews={false}
       nestedScrollEnabled
       overScrollMode="never"
@@ -151,6 +212,7 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     content: {
       paddingBottom: t.components.tabBar.scenePaddingBottom,
+      flexGrow: 1,
     },
     categoriesSection: {
       paddingTop: catLayout.sectionTopPadding,
@@ -202,6 +264,37 @@ function createScreenStyles(theme: ReturnType<typeof useTheme>['theme']) {
     },
     referralWrap: {
       marginBottom: feed.gap,
+    },
+    postsState: {
+      paddingHorizontal: feed.horizontalPadding,
+      paddingVertical: 40,
+      alignItems: 'center',
+      gap: 12,
+    },
+    postsStateText: {
+      ...t.typography.bodySmall,
+      color: t.colors.textSecondary,
+      textAlign: 'center',
+    },
+    retryButton: {
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+      borderRadius: 8,
+      backgroundColor: t.colors.primary,
+    },
+    retryButtonPressed: {
+      opacity: 0.85,
+    },
+    retryText: {
+      ...t.typography.bodySmall,
+      color: '#FFFFFF',
+    },
+    footerSpacer: {
+      height: 8,
+    },
+    footerLoading: {
+      paddingVertical: 16,
+      alignItems: 'center',
     },
   }));
 }
