@@ -57,8 +57,8 @@ import type {
   AppliedBackground,
   QuoteTextAlign,
 } from '../types/quoteCardStyle';
-import { addShareCount } from '../api/postCounts';
 import { createEditedImagePost } from '../api/editedImagePosts';
+import { useFavoriteActions } from '../context/FavoritesContext';
 import { shareQuoteImage } from '../utils/shareQuoteImage';
 import { showToast } from '../utils/showToast';
 import { stripHtml } from '../utils/stripHtml';
@@ -189,6 +189,7 @@ export function QuoteCardEditScreen() {
   const initialBackground = route.params?.backgroundColor;
   const analyticsCategory = route.params?.analyticsCategory;
   const sourceAnalyticsScreen = route.params?.analyticsScreen;
+  const { incrementShareCount } = useFavoriteActions();
 
   const editAnalytics = useCallback(
     () =>
@@ -377,7 +378,7 @@ export function QuoteCardEditScreen() {
       const didShare = await shareQuoteImage(base64, quoteId ?? 'edit');
       if (!didShare) return;
       if (quoteId) {
-        void addShareCount(quoteId).catch(() => {});
+        incrementShareCount(quoteId);
         void createEditedImagePost({
           postId: quoteId,
           imageBase64: base64,
@@ -391,7 +392,7 @@ export function QuoteCardEditScreen() {
       if (message.includes('User did not share')) return;
       showToast(strings.actions.shareFailed);
     }
-  }, [quoteId, editAnalytics]);
+  }, [quoteId, editAnalytics, incrementShareCount]);
 
   const handleDiscard = useCallback(() => {
     navigation.goBack();

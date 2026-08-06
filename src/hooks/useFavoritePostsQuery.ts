@@ -20,7 +20,12 @@ export type FavoritePostsQueryResult = {
 export function useFavoritePostsQuery(
   enabled = true,
 ): FavoritePostsQueryResult {
-  const { syncFavoritesFromServer } = useFavoriteActions();
+  const { syncFavoritesFromServer, clearEngagementDeltas } =
+    useFavoriteActions();
+  const syncRef = useRef(syncFavoritesFromServer);
+  syncRef.current = syncFavoritesFromServer;
+  const clearEngagementRef = useRef(clearEngagementDeltas);
+  clearEngagementRef.current = clearEngagementDeltas;
   const [items, setItems] = useState<FavoritePostItem[]>([]);
   const [status, setStatus] = useState<FavoritePostsQueryStatus>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -47,12 +52,13 @@ export function useFavoritePostsQuery(
           return;
         }
         setItems(next);
-        syncFavoritesFromServer(
+        syncRef.current(
           next.map(item => ({
             id: item.data.id,
             isFavorite: true,
           })),
         );
+        clearEngagementRef.current(next.map(item => item.data.id));
         setStatus('success');
       } catch (err) {
         if (cancelled) {
@@ -71,7 +77,7 @@ export function useFavoritePostsQuery(
     return () => {
       cancelled = true;
     };
-  }, [enabled, requestId, syncFavoritesFromServer]);
+  }, [enabled, requestId]);
 
   const refetch = useCallback(() => {
     setRequestId(prev => prev + 1);

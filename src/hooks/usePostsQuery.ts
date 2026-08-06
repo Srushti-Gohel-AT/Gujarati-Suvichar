@@ -47,9 +47,12 @@ export function usePostsQuery(
   categoryId: string | number | null | undefined,
   enabled = true,
 ): PostsQueryResult {
-  const { syncFavoritesFromServer } = useFavoriteActions();
+  const { syncFavoritesFromServer, clearEngagementDeltas } =
+    useFavoriteActions();
   const syncRef = useRef(syncFavoritesFromServer);
   syncRef.current = syncFavoritesFromServer;
+  const clearEngagementRef = useRef(clearEngagementDeltas);
+  clearEngagementRef.current = clearEngagementDeltas;
 
   const initialCache =
     enabled && categoryId != null ? readCache(categoryId) : undefined;
@@ -127,6 +130,7 @@ export function usePostsQuery(
         });
         setPosts(result.posts);
         syncRef.current(result.posts);
+        clearEngagementRef.current(result.posts.map(post => post.id));
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
         setStatus('success');
@@ -190,6 +194,7 @@ export function usePostsQuery(
           return nextPosts;
         });
         syncRef.current(result.posts);
+        clearEngagementRef.current(result.posts.map(post => post.id));
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
       } catch {

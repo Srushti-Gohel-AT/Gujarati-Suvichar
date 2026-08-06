@@ -28,7 +28,12 @@ export function useSearchPostsQuery(
   keyword: string,
   debounceMs = DEFAULT_DEBOUNCE_MS,
 ): SearchPostsQueryResult {
-  const { syncFavoritesFromServer } = useFavoriteActions();
+  const { syncFavoritesFromServer, clearEngagementDeltas } =
+    useFavoriteActions();
+  const syncRef = useRef(syncFavoritesFromServer);
+  syncRef.current = syncFavoritesFromServer;
+  const clearEngagementRef = useRef(clearEngagementDeltas);
+  clearEngagementRef.current = clearEngagementDeltas;
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [posts, setPosts] = useState<QuotePost[]>([]);
   const [status, setStatus] = useState<SearchPostsQueryStatus>('idle');
@@ -78,7 +83,8 @@ export function useSearchPostsQuery(
           return;
         }
         setPosts(result.posts);
-        syncFavoritesFromServer(result.posts);
+        syncRef.current(result.posts);
+        clearEngagementRef.current(result.posts.map(post => post.id));
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
         setStatus('success');
@@ -95,7 +101,7 @@ export function useSearchPostsQuery(
     return () => {
       cancelled = true;
     };
-  }, [debouncedKeyword, requestId, syncFavoritesFromServer]);
+  }, [debouncedKeyword, requestId]);
 
   const refetch = useCallback(() => {
     setRequestId(prev => prev + 1);
@@ -126,7 +132,8 @@ export function useSearchPostsQuery(
           const appended = result.posts.filter(item => !seen.has(item.id));
           return appended.length > 0 ? [...prev, ...appended] : prev;
         });
-        syncFavoritesFromServer(result.posts);
+        syncRef.current(result.posts);
+        clearEngagementRef.current(result.posts.map(post => post.id));
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
       } catch {
@@ -136,13 +143,7 @@ export function useSearchPostsQuery(
         setLoadingMore(false);
       }
     })();
-  }, [
-    debouncedKeyword,
-    page,
-    status,
-    totalPages,
-    syncFavoritesFromServer,
-  ]);
+  }, [debouncedKeyword, page, status, totalPages]);
 
   return {
     posts,

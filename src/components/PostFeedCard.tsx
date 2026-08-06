@@ -71,7 +71,6 @@ export const PostFeedCard = memo(function PostFeedCard({
   const {
     toggleFavorite,
     incrementCopyCount,
-    decrementCopyCount,
     incrementDownloadCount,
     incrementShareCount,
   } = useFavoriteActions();
@@ -118,10 +117,9 @@ export const PostFeedCard = memo(function PostFeedCard({
   }, [post.id, liked, toggleFavorite, analytics]);
 
   const onCopyPress = useCallback(async () => {
-    incrementCopyCount(post.id);
     try {
       if (!imageRef.current) {
-        decrementCopyCount(post.id);
+        showToast(strings.actions.copyFailed);
         return;
       }
       const base64 = await captureRef(imageRef, {
@@ -134,13 +132,14 @@ export const PostFeedCard = memo(function PostFeedCard({
       } else {
         Clipboard.setImage(base64);
       }
+      // Count only after a successful copy — avoids server +1 on failure.
+      incrementCopyCount(post.id);
       void logFeedCopied(analytics());
       showToast(strings.actions.copied);
     } catch {
-      decrementCopyCount(post.id);
       showToast(strings.actions.copyFailed);
     }
-  }, [post.id, incrementCopyCount, decrementCopyCount, analytics]);
+  }, [post.id, incrementCopyCount, analytics]);
 
   const onDownloadPress = useCallback(async () => {
     try {

@@ -123,7 +123,6 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   const {
     toggleFavorite,
     incrementCopyCount,
-    decrementCopyCount,
     incrementDownloadCount,
     incrementShareCount,
   } = useFavoriteActions();
@@ -183,8 +182,6 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   );
 
   const onCopyPress = useCallback(async () => {
-    // Bump count immediately — capture/clipboard can take a beat on Home.
-    incrementCopyCount(quote.id);
     try {
       const base64 = await captureContent({
         format: 'png',
@@ -192,7 +189,7 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
         result: 'base64',
       });
       if (!base64) {
-        decrementCopyCount(quote.id);
+        showToast(strings.actions.copyFailed);
         return;
       }
       if (Platform.OS === 'android') {
@@ -200,19 +197,14 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
       } else {
         Clipboard.setImage(base64);
       }
+      // Count only after a successful copy — avoids server +1 on failure.
+      incrementCopyCount(quote.id);
       void logPostCopied(analytics());
       showToast(strings.actions.copied);
     } catch {
-      decrementCopyCount(quote.id);
       showToast(strings.actions.copyFailed);
     }
-  }, [
-    quote.id,
-    incrementCopyCount,
-    decrementCopyCount,
-    captureContent,
-    analytics,
-  ]);
+  }, [quote.id, incrementCopyCount, captureContent, analytics]);
 
   const onDownloadPress = useCallback(async () => {
     try {

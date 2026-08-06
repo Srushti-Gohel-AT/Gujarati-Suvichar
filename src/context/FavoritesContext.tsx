@@ -14,8 +14,11 @@ import { addFavoritePost, removeFavoritePost } from '../api/favoritePosts';
 import { addCopyCount, addDownloadCount, addShareCount } from '../api/postCounts';
 
 const FAVORITES_KEY = '@favorites/ids';
+/** @deprecated Cleared on launch — engagement counts come from the server. */
 const COPY_COUNTS_KEY = '@favorites/copyCounts';
+/** @deprecated Cleared on launch — engagement counts come from the server. */
 const DOWNLOAD_COUNTS_KEY = '@favorites/downloadCounts';
+/** @deprecated Cleared on launch — engagement counts come from the server. */
 const SHARE_COUNTS_KEY = '@favorites/shareCounts';
 
 type ServerFavoriteItem = { id: string; isFavorite: boolean };
@@ -34,6 +37,11 @@ type FavoritesActions = {
   syncFavoritesFromServer: (
     items: ReadonlyArray<ServerFavoriteItem>,
   ) => void;
+  /**
+   * Drop optimistic copy/download/share deltas for posts that just loaded
+   * from the network (server counts are authoritative).
+   */
+  clearEngagementDeltas: (ids: ReadonlyArray<string>) => void;
   incrementCopyCount: (id: string) => void;
   decrementCopyCount: (id: string) => void;
   incrementDownloadCount: (id: string) => void;
@@ -126,6 +134,7 @@ type FavoritesStore = {
   bumpCopyCount: (id: string, delta: number) => void;
   bumpDownloadCount: (id: string, delta: number) => void;
   bumpShareCount: (id: string, delta: number) => void;
+  clearEngagementDeltas: (ids: ReadonlyArray<string>) => void;
   hydrateCounts: (
     copies: Record<string, number>,
     downloads: Record<string, number>,
@@ -238,6 +247,36 @@ function createFavoritesStore(): FavoritesStore {
       shareCounts = bumpRecord(shareCounts, id, delta);
       emit([id]);
     },
+    clearEngagementDeltas: ids => {
+      if (ids.length === 0) {
+        return;
+      }
+      let changed = false;
+      const nextCopies = { ...copyCounts };
+      const nextDownloads = { ...downloadCounts };
+      const nextShares = { ...shareCounts };
+      for (const id of ids) {
+        if (nextCopies[id] != null) {
+          delete nextCopies[id];
+          changed = true;
+        }
+        if (nextDownloads[id] != null) {
+          delete nextDownloads[id];
+          changed = true;
+        }
+        if (nextShares[id] != null) {
+          delete nextShares[id];
+          changed = true;
+        }
+      }
+      if (!changed) {
+        return;
+      }
+      copyCounts = nextCopies;
+      downloadCounts = nextDownloads;
+      shareCounts = nextShares;
+      emit(ids);
+    },
     hydrateCounts: (copies, downloads, shares) => {
       copyCounts = copies;
       downloadCounts = downloads;
@@ -262,27 +301,16 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     let storedIds: string[] | null = null;
     (async () => {
       try {
-        const [idsEntry, storedCopies, storedDownloads, storedShares] =
-          await AsyncStorage.multiGet([
-            FAVORITES_KEY,
-            COPY_COUNTS_KEY,
-            DOWNLOAD_COUNTS_KEY,
-            SHARE_COUNTS_KEY,
-          ]);
-        if (idsEntry[1]) {
-          storedIds = JSON.parse(idsEntry[1]) as string[];
+        const idsEntry = await AsyncStorage.getItem(FAVORITES_KEY);
+        if (idsEntry) {
+          storedIds = JSON.parse(idsEntry) as string[];
         }
-        store.hydrateCounts(
-          storedCopies[1]
-            ? (JSON.parse(storedCopies[1]) as Record<string, number>)
-            : {},
-          storedDownloads[1]
-            ? (JSON.parse(storedDownloads[1]) as Record<string, number>)
-            : {},
-          storedShares[1]
-            ? (JSON.parse(storedShares[1]) as Record<string, number>)
-            : {},
-        );
+        // Drop legacy local engagement deltas — they double-counted after server sync.
+        await AsyncStorage.multiRemove([
+          COPY_COUNTS_KEY,
+          DOWNLOAD_COUNTS_KEY,
+          SHARE_COUNTS_KEY,
+        ]);
       } catch {
         // Storage unavailable -- start empty.
       } finally {
@@ -354,6 +382,13 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
     [store],
   );
 
+  const clearEngagementDeltas = useCallback(
+    (ids: ReadonlyArray<string>) => {
+      store.clearEngagementDeltas(ids);
+    },
+    [store],
+  );
+
   // Persist favorites after paint so like/unlike UI isn't blocked by storage.
   useEffect(() => {
     if (!hydrated) return;
@@ -370,11 +405,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const incrementCopyCount = useCallback(
     (id: string) => {
       store.bumpCopyCount(id, 1);
-      const { copyCounts } = store.getSnapshot();
-      AsyncStorage.setItem(
-        COPY_COUNTS_KEY,
-        JSON.stringify(copyCounts),
-      ).catch(() => {});
       void addCopyCount(id).catch(() => {});
     },
     [store],
@@ -383,11 +413,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const decrementCopyCount = useCallback(
     (id: string) => {
       store.bumpCopyCount(id, -1);
-      const { copyCounts } = store.getSnapshot();
-      AsyncStorage.setItem(
-        COPY_COUNTS_KEY,
-        JSON.stringify(copyCounts),
-      ).catch(() => {});
     },
     [store],
   );
@@ -395,11 +420,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const incrementDownloadCount = useCallback(
     (id: string) => {
       store.bumpDownloadCount(id, 1);
-      const { downloadCounts } = store.getSnapshot();
-      AsyncStorage.setItem(
-        DOWNLOAD_COUNTS_KEY,
-        JSON.stringify(downloadCounts),
-      ).catch(() => {});
       void addDownloadCount(id).catch(() => {});
     },
     [store],
@@ -408,11 +428,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const decrementDownloadCount = useCallback(
     (id: string) => {
       store.bumpDownloadCount(id, -1);
-      const { downloadCounts } = store.getSnapshot();
-      AsyncStorage.setItem(
-        DOWNLOAD_COUNTS_KEY,
-        JSON.stringify(downloadCounts),
-      ).catch(() => {});
     },
     [store],
   );
@@ -420,11 +435,6 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   const incrementShareCount = useCallback(
     (id: string) => {
       store.bumpShareCount(id, 1);
-      const { shareCounts } = store.getSnapshot();
-      AsyncStorage.setItem(
-        SHARE_COUNTS_KEY,
-        JSON.stringify(shareCounts),
-      ).catch(() => {});
       void addShareCount(id).catch(() => {});
     },
     [store],
@@ -435,6 +445,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       isFavorite,
       toggleFavorite,
       syncFavoritesFromServer,
+      clearEngagementDeltas,
       incrementCopyCount,
       decrementCopyCount,
       incrementDownloadCount,
@@ -445,6 +456,7 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
       isFavorite,
       toggleFavorite,
       syncFavoritesFromServer,
+      clearEngagementDeltas,
       incrementCopyCount,
       decrementCopyCount,
       incrementDownloadCount,
