@@ -186,9 +186,10 @@ export const componentTokens = {
     quoteBoxDashGap: 4,
     defaultQuoteBoxBorderColor: '#FFFFFF',
     defaultQuoteBoxBorderWidthPx: 1,
-    /** Percent of maxQuoteBoxCornerRadiusPx — 40% ≈ 8px default quote box radius. */
+    /** Percent of maxQuoteBoxCornerRadiusPx — 40% ≈ 11px default quote box radius. */
     defaultQuoteBoxCornerRadiusPercent: 40,
-    maxQuoteBoxCornerRadiusPx: 20,
+    /** Kept above maxBorderWidthPx so a max-width border never eats the whole radius. */
+    maxQuoteBoxCornerRadiusPx: 28,
     quoteEditBadgeSize: 30,
     quoteEditBadgeTop: -12,
     quoteEditBadgeRight: -12,

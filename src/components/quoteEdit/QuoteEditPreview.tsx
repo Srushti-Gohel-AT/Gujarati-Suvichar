@@ -117,6 +117,7 @@ export const QuoteEditPreview = memo(
       0,
       quoteBoxCornerRadius - solidBorderWidth,
     );
+    const bgFillRadius = Math.max(0, cornerRadius - borderWidthPx);
     const showDashedBorder =
       !useSolidQuoteBoxBorder &&
       !isCapturing &&
@@ -159,14 +160,14 @@ export const QuoteEditPreview = memo(
               colors={[...appliedBackground.preset.colors]}
               start={appliedBackground.preset.start}
               end={appliedBackground.preset.end}
-              style={styles.bgFill}
+              style={[styles.bgFill, { borderRadius: bgFillRadius }]}
             />
           ) : null}
           {appliedBackground.kind === 'image' ? (
             <Image
               source={appliedBackground.preset.source}
               resizeMode="cover"
-              style={styles.bgFill}
+              style={[styles.bgFill, { borderRadius: bgFillRadius }]}
             />
           ) : null}
           <View pointerEvents="none" style={styles.decorLarge} />
