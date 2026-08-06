@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   Text,
   View,
 } from 'react-native';
@@ -24,7 +25,7 @@ export function CategoryQuotesScreen({ route }: Props) {
   const styles = useMemo(() => createScreenStyles(theme), [theme]);
   const cardBackgrounds = theme.components.homePopularQuote.cardBackgrounds;
 
-  const { posts, status, refetch, loadMore, loadingMore, hasMore } =
+  const { posts, status, refetch, refreshing, loadMore, loadingMore, hasMore } =
     usePostsQuery(subcategoryId);
 
   const cardBackgroundById = useMemo(
@@ -119,6 +120,14 @@ export function CategoryQuotesScreen({ route }: Props) {
       onEndReached={onEndReached}
       onEndReachedThreshold={0.4}
       drawDistance={400}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refetch}
+          tintColor={theme.colors.primary}
+          colors={[theme.colors.primary]}
+        />
+      }
     />
   );
 }

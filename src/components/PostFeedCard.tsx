@@ -1,6 +1,7 @@
 import Clipboard from '@react-native-clipboard/clipboard';
 import { BlurView } from '@react-native-community/blur';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRecyclingState } from '@shopify/flash-list';
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   Image,
   NativeModules,
@@ -76,7 +77,10 @@ export const PostFeedCard = memo(function PostFeedCard({
   } = useFavoriteActions();
   const favoriteItem = useFavoriteItem(post.id);
   const likedFromContext = favoriteItem.isFavorite;
-  const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
+  const [likedOverride, setLikedOverride] = useRecyclingState<boolean | null>(
+    null,
+    [post.id],
+  );
   const liked = likedOverride ?? likedFromContext;
   const displayedFavoriteCount =
     post.favoriteCount +
@@ -84,7 +88,7 @@ export const PostFeedCard = memo(function PostFeedCard({
 
   useEffect(() => {
     setLikedOverride(null);
-  }, [likedFromContext]);
+  }, [likedFromContext, setLikedOverride]);
 
   const imageRef = useRef<View>(null);
   const { width: windowWidth } = useWindowDimensions();

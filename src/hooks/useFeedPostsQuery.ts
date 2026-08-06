@@ -15,35 +15,71 @@ export type FeedPostsQueryResult = {
   loadMore: () => void;
 };
 
+type SessionFeedCache = {
+  posts: FeedPost[];
+  page: number;
+  totalPages: number;
+};
+
+/** In-memory only — keeps Posts feed stable until pull-to-refresh or cold start. */
+const feedSessionCache = new Map<string, SessionFeedCache>();
+
+function cacheKey(categoryId?: string | number | null): string {
+  return categoryId == null || categoryId === ''
+    ? '__all__'
+    : String(categoryId);
+}
+
+function readCache(
+  categoryId?: string | number | null,
+): SessionFeedCache | undefined {
+  return feedSessionCache.get(cacheKey(categoryId));
+}
+
+function writeCache(
+  categoryId: string | number | null | undefined,
+  value: SessionFeedCache,
+): void {
+  feedSessionCache.set(cacheKey(categoryId), value);
+}
+
 /**
  * Loads paginated image posts from getFeedPost.php.
  * Pass `categoryId` to filter; omit for the full Posts-tab feed.
+ * Session-cached: remounts reuse the last list; network refresh only on refetch().
  */
 export function useFeedPostsQuery(
   categoryId?: string | number | null,
   enabled = true,
 ): FeedPostsQueryResult {
   const { syncFavoritesFromServer } = useFavoriteActions();
-  const [posts, setPosts] = useState<FeedPost[]>([]);
-  const [status, setStatus] = useState<FeedPostsQueryStatus>('loading');
+  const syncRef = useRef(syncFavoritesFromServer);
+  syncRef.current = syncFavoritesFromServer;
+
+  const initialCache = enabled ? readCache(categoryId) : undefined;
+
+  const [posts, setPosts] = useState<FeedPost[]>(
+    () => initialCache?.posts ?? [],
+  );
+  const [status, setStatus] = useState<FeedPostsQueryStatus>(() =>
+    initialCache ? 'success' : enabled ? 'loading' : 'success',
+  );
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(() => initialCache?.page ?? 1);
+  const [totalPages, setTotalPages] = useState(
+    () => initialCache?.totalPages ?? 1,
+  );
+  // 0 = passive (use session cache). Bumped by refetch() for intentional network refresh.
   const [requestId, setRequestId] = useState(0);
 
   const loadingMoreRef = useRef(false);
-  const hasPostsRef = useRef(false);
+  const categoryIdRef = useRef(categoryId);
 
   useEffect(() => {
-    hasPostsRef.current = false;
-    setPosts([]);
-    setPage(1);
-    setTotalPages(1);
-    setStatus(enabled ? 'loading' : 'success');
-    setError(null);
-  }, [categoryId, enabled]);
+    categoryIdRef.current = categoryId;
+  }, [categoryId]);
 
   useEffect(() => {
     if (!enabled) {
@@ -51,10 +87,27 @@ export function useFeedPostsQuery(
     }
 
     let cancelled = false;
+    const cached = readCache(categoryId);
+
+    if (cached && requestId === 0) {
+      setPosts(cached.posts);
+      setPage(cached.page);
+      setTotalPages(cached.totalPages);
+      setStatus('success');
+      setError(null);
+      syncRef.current(cached.posts);
+      return;
+    }
+
+    const keepShowing = cached != null && cached.posts.length > 0;
+    if (!keepShowing) {
+      setPosts([]);
+      setPage(1);
+      setTotalPages(1);
+    }
 
     (async () => {
-      const isRefresh = hasPostsRef.current;
-      if (isRefresh) {
+      if (keepShowing) {
         setRefreshing(true);
       } else {
         setStatus('loading');
@@ -66,9 +119,13 @@ export function useFeedPostsQuery(
         if (cancelled) {
           return;
         }
-        hasPostsRef.current = result.posts.length > 0;
+        writeCache(categoryId, {
+          posts: result.posts,
+          page: result.currentPage,
+          totalPages: result.totalPages,
+        });
         setPosts(result.posts);
-        syncFavoritesFromServer(result.posts);
+        syncRef.current(result.posts);
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
         setStatus('success');
@@ -76,7 +133,7 @@ export function useFeedPostsQuery(
         if (cancelled) {
           return;
         }
-        if (!hasPostsRef.current) {
+        if (!keepShowing) {
           setPosts([]);
           setStatus('error');
         }
@@ -93,13 +150,14 @@ export function useFeedPostsQuery(
     return () => {
       cancelled = true;
     };
-  }, [categoryId, enabled, requestId, syncFavoritesFromServer]);
+  }, [categoryId, enabled, requestId]);
 
   const refetch = useCallback(() => {
     setRequestId(prev => prev + 1);
   }, []);
 
   const loadMore = useCallback(() => {
+    const activeCategoryId = categoryIdRef.current;
     if (
       !enabled ||
       status !== 'success' ||
@@ -115,13 +173,23 @@ export function useFeedPostsQuery(
     (async () => {
       try {
         const nextPage = page + 1;
-        const result = await fetchFeedPosts({ categoryId, page: nextPage });
+        const result = await fetchFeedPosts({
+          categoryId: activeCategoryId,
+          page: nextPage,
+        });
         setPosts(prev => {
           const seen = new Set(prev.map(item => item.id));
           const appended = result.posts.filter(item => !seen.has(item.id));
-          return appended.length > 0 ? [...prev, ...appended] : prev;
+          const nextPosts =
+            appended.length > 0 ? [...prev, ...appended] : prev;
+          writeCache(activeCategoryId, {
+            posts: nextPosts,
+            page: result.currentPage,
+            totalPages: result.totalPages,
+          });
+          return nextPosts;
         });
-        syncFavoritesFromServer(result.posts);
+        syncRef.current(result.posts);
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
       } catch {
@@ -131,14 +199,7 @@ export function useFeedPostsQuery(
         setLoadingMore(false);
       }
     })();
-  }, [
-    categoryId,
-    enabled,
-    page,
-    status,
-    totalPages,
-    syncFavoritesFromServer,
-  ]);
+  }, [enabled, page, status, totalPages]);
 
   return {
     posts,

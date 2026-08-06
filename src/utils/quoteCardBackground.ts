@@ -60,8 +60,8 @@ export function quoteCardBackgroundForId(
 
 /**
  * Assigns colors for a visible list so neighbors don't share a color.
- * New ids prefer list index (cycles the palette); cached ids keep their color
- * unless that would match the previous card, then they step to the next.
+ * New ids prefer list index (cycles the palette); once assigned, an id keeps
+ * its color for the whole session so cards don't reshuffle identity.
  */
 export function assignQuoteCardBackgrounds(
   ids: readonly string[],
@@ -76,14 +76,6 @@ export function assignQuoteCardBackgrounds(
 
     if (!cached) {
       color = nextColor(backgrounds, index, previousColor);
-      colorByPostId.set(id, color);
-    } else if (previousColor === cached && backgrounds.length > 1) {
-      const currentIndex = backgrounds.indexOf(cached);
-      color = nextColor(
-        backgrounds,
-        currentIndex >= 0 ? currentIndex + 1 : index + 1,
-        previousColor,
-      );
       colorByPostId.set(id, color);
     } else {
       color = cached;

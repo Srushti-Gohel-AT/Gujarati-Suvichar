@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   Text,
   View,
@@ -29,6 +30,7 @@ export function PostsScreen() {
     posts,
     status: postsStatus,
     refetch: refetchPosts,
+    refreshing,
     loadMore,
     loadingMore,
     hasMore,
@@ -194,6 +196,14 @@ export function PostsScreen() {
       onEndReachedThreshold={0.4}
       drawDistance={400}
       overScrollMode="never"
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refetchPosts}
+          tintColor={theme.colors.primary}
+          colors={[theme.colors.primary]}
+        />
+      }
     />
   );
 }

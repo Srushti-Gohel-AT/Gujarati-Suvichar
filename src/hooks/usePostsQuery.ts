@@ -15,34 +15,71 @@ export type PostsQueryResult = {
   loadMore: () => void;
 };
 
+type SessionPostsCache = {
+  posts: QuotePost[];
+  page: number;
+  totalPages: number;
+};
+
+/** In-memory only — keeps Home/category lists stable until pull-to-refresh or cold start. */
+const postsSessionCache = new Map<string, SessionPostsCache>();
+
+function cacheKey(categoryId: string | number): string {
+  return String(categoryId);
+}
+
+function readCache(categoryId: string | number): SessionPostsCache | undefined {
+  return postsSessionCache.get(cacheKey(categoryId));
+}
+
+function writeCache(
+  categoryId: string | number,
+  value: SessionPostsCache,
+): void {
+  postsSessionCache.set(cacheKey(categoryId), value);
+}
+
 /**
  * Loads paginated posts for a category/subcategory id from getPost.php.
+ * Session-cached: remounts reuse the last list; network refresh only on refetch().
  */
 export function usePostsQuery(
   categoryId: string | number | null | undefined,
   enabled = true,
 ): PostsQueryResult {
   const { syncFavoritesFromServer } = useFavoriteActions();
-  const [posts, setPosts] = useState<QuotePost[]>([]);
-  const [status, setStatus] = useState<PostsQueryStatus>('loading');
+  const syncRef = useRef(syncFavoritesFromServer);
+  syncRef.current = syncFavoritesFromServer;
+
+  const initialCache =
+    enabled && categoryId != null ? readCache(categoryId) : undefined;
+
+  const [posts, setPosts] = useState<QuotePost[]>(
+    () => initialCache?.posts ?? [],
+  );
+  const [status, setStatus] = useState<PostsQueryStatus>(() =>
+    initialCache
+      ? 'success'
+      : enabled && categoryId != null
+        ? 'loading'
+        : 'success',
+  );
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(() => initialCache?.page ?? 1);
+  const [totalPages, setTotalPages] = useState(
+    () => initialCache?.totalPages ?? 1,
+  );
+  // 0 = passive (use session cache). Bumped by refetch() for intentional network refresh.
   const [requestId, setRequestId] = useState(0);
 
   const loadingMoreRef = useRef(false);
-  const hasPostsRef = useRef(false);
+  const categoryIdRef = useRef(categoryId);
 
   useEffect(() => {
-    hasPostsRef.current = false;
-    setPosts([]);
-    setPage(1);
-    setTotalPages(1);
-    setStatus(enabled && categoryId != null ? 'loading' : 'success');
-    setError(null);
-  }, [categoryId, enabled]);
+    categoryIdRef.current = categoryId;
+  }, [categoryId]);
 
   useEffect(() => {
     if (!enabled || categoryId == null) {
@@ -50,10 +87,28 @@ export function usePostsQuery(
     }
 
     let cancelled = false;
+    const cached = readCache(categoryId);
+
+    // Remount / tab return: keep the same list until the user pulls to refresh.
+    if (cached && requestId === 0) {
+      setPosts(cached.posts);
+      setPage(cached.page);
+      setTotalPages(cached.totalPages);
+      setStatus('success');
+      setError(null);
+      syncRef.current(cached.posts);
+      return;
+    }
+
+    const keepShowing = cached != null && cached.posts.length > 0;
+    if (!keepShowing) {
+      setPosts([]);
+      setPage(1);
+      setTotalPages(1);
+    }
 
     (async () => {
-      const isRefresh = hasPostsRef.current;
-      if (isRefresh) {
+      if (keepShowing) {
         setRefreshing(true);
       } else {
         setStatus('loading');
@@ -65,9 +120,13 @@ export function usePostsQuery(
         if (cancelled) {
           return;
         }
-        hasPostsRef.current = result.posts.length > 0;
+        writeCache(categoryId, {
+          posts: result.posts,
+          page: result.currentPage,
+          totalPages: result.totalPages,
+        });
         setPosts(result.posts);
-        syncFavoritesFromServer(result.posts);
+        syncRef.current(result.posts);
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
         setStatus('success');
@@ -75,7 +134,7 @@ export function usePostsQuery(
         if (cancelled) {
           return;
         }
-        if (!hasPostsRef.current) {
+        if (!keepShowing) {
           setPosts([]);
           setStatus('error');
         }
@@ -90,16 +149,17 @@ export function usePostsQuery(
     return () => {
       cancelled = true;
     };
-  }, [categoryId, enabled, requestId, syncFavoritesFromServer]);
+  }, [categoryId, enabled, requestId]);
 
   const refetch = useCallback(() => {
     setRequestId(prev => prev + 1);
   }, []);
 
   const loadMore = useCallback(() => {
+    const activeCategoryId = categoryIdRef.current;
     if (
       !enabled ||
-      categoryId == null ||
+      activeCategoryId == null ||
       status !== 'success' ||
       loadingMoreRef.current ||
       page >= totalPages
@@ -113,13 +173,23 @@ export function usePostsQuery(
     (async () => {
       try {
         const nextPage = page + 1;
-        const result = await fetchPosts({ categoryId, page: nextPage });
+        const result = await fetchPosts({
+          categoryId: activeCategoryId,
+          page: nextPage,
+        });
         setPosts(prev => {
           const seen = new Set(prev.map(item => item.id));
           const appended = result.posts.filter(item => !seen.has(item.id));
-          return appended.length > 0 ? [...prev, ...appended] : prev;
+          const nextPosts =
+            appended.length > 0 ? [...prev, ...appended] : prev;
+          writeCache(activeCategoryId, {
+            posts: nextPosts,
+            page: result.currentPage,
+            totalPages: result.totalPages,
+          });
+          return nextPosts;
         });
-        syncFavoritesFromServer(result.posts);
+        syncRef.current(result.posts);
         setPage(result.currentPage);
         setTotalPages(result.totalPages);
       } catch {
@@ -129,14 +199,7 @@ export function usePostsQuery(
         setLoadingMore(false);
       }
     })();
-  }, [
-    categoryId,
-    enabled,
-    page,
-    status,
-    totalPages,
-    syncFavoritesFromServer,
-  ]);
+  }, [enabled, page, status, totalPages]);
 
   return {
     posts,

@@ -1,6 +1,7 @@
 import Clipboard from '@react-native-clipboard/clipboard';
 import { BlurView } from '@react-native-community/blur';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useRecyclingState } from '@shopify/flash-list';
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   NativeModules,
   Platform,
@@ -128,8 +129,11 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
   } = useFavoriteActions();
   const favoriteItem = useFavoriteItem(quote.id);
   const likedFromContext = favoriteItem.isFavorite;
-  // Local override so the heart flips on tap before every Home card re-renders.
-  const [likedOverride, setLikedOverride] = useState<boolean | null>(null);
+  // Local override so the heart flips on tap; resets when FlashList recycles the cell.
+  const [likedOverride, setLikedOverride] = useRecyclingState<boolean | null>(
+    null,
+    [quote.id],
+  );
   const liked = likedOverride ?? likedFromContext;
   // favoriteCount from API already reflects server isFavorite; only adjust on local toggle.
   const displayedFavoriteCount =
@@ -138,10 +142,10 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
 
   useEffect(() => {
     setLikedOverride(null);
-  }, [likedFromContext]);
+  }, [likedFromContext, setLikedOverride]);
 
   const contentRef = useRef<View>(null);
-  const [isCapturing, setIsCapturing] = useState(false);
+  const [isCapturing, setIsCapturing] = useRecyclingState(false, [quote.id]);
 
   const cardBg =
     backgroundColor ?? layout.cardBackgrounds[0] ?? '#CC2E49';
@@ -342,8 +346,10 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
         ref={contentRef}
         style={[styles.captureArea, isCapturing && styles.captureAreaRounded]}
         collapsable={false}
-        // Texture only the quote body — keep the action bar live so counts update instantly.
-        renderToHardwareTextureAndroid={Platform.OS === 'android'}>
+        // Only while capturing — always-on HW texture can show a recycled card's old quote.
+        renderToHardwareTextureAndroid={
+          Platform.OS === 'android' && isCapturing
+        }>
         <View pointerEvents="none" style={styles.decorLarge} />
         <View pointerEvents="none" style={styles.decorSmall} />
         <View style={styles.content}>
