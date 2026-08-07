@@ -170,7 +170,6 @@ export const PostFeedCard = memo(function PostFeedCard({
       if (!didShare) return;
       incrementShareCount(post.id);
       void logFeedShared(analytics());
-      showToast(strings.actions.shared);
     } catch (e: any) {
       if (e?.message?.includes?.('User did not share')) return;
       showToast(strings.actions.shareFailed);

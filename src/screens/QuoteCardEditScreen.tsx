@@ -385,7 +385,6 @@ export function QuoteCardEditScreen() {
         }).catch(() => {});
       }
       void logPostEditShared(editAnalytics());
-      showToast(strings.actions.shared);
     } catch (e: unknown) {
       setIsCapturing(false);
       const message = e instanceof Error ? e.message : '';

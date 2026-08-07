@@ -235,7 +235,6 @@ export const PopularQuoteCard = memo(function PopularQuoteCard({
       if (!didShare) return;
       incrementShareCount(quote.id);
       void logPostShared(analytics());
-      showToast(strings.actions.shared);
     } catch (e: any) {
       if (e?.message?.includes?.('User did not share')) return;
       showToast(strings.actions.shareFailed);
