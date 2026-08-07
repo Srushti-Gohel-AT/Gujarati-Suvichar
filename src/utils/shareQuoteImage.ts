@@ -14,7 +14,13 @@ function isShareCancelError(error: unknown): boolean {
 
 /**
  * Share a JPEG (base64) under `gujarati-suvichar-{id}.jpeg`.
- * Returns true only when the user completed a share (not when they dismiss the sheet).
+ * Returns whether the share should count toward the share total.
+ *
+ * Android's chooser can resolve the share promise via two racing native paths:
+ * one fires as soon as a target app is picked, the other fires when the chooser
+ * activity itself returns. For Gmail / WhatsApp the latter often reports a false
+ * "cancelled" even after a successful handoff, so on Android a dismiss still
+ * counts. iOS's completion callback is reliable, so a cancel there does not.
  */
 export async function shareQuoteImage(
   base64Jpeg: string,
@@ -28,16 +34,16 @@ export async function shareQuoteImage(
       filename:
         Platform.OS === 'ios' ? fileName : fileName.replace(/\.jpeg$/i, ''),
       useInternalStorage: true,
-      // Resolve with dismissedAction instead of throwing when the sheet is closed.
+      // Avoid throwing on Android's false "cancel" after Gmail/WhatsApp.
       failOnCancel: false,
     });
-    if (result.dismissedAction || !result.success) {
-      return false;
+    if (result.dismissedAction) {
+      return Platform.OS === 'android';
     }
     return true;
   } catch (error) {
     if (isShareCancelError(error)) {
-      return false;
+      return Platform.OS === 'android';
     }
     throw error;
   }
