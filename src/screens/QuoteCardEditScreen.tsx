@@ -259,7 +259,6 @@ export function QuoteCardEditScreen() {
   const [watermarkModalVisible, setWatermarkModalVisible] = useState(false);
   const [discardModalVisible, setDiscardModalVisible] = useState(false);
   const pendingLeaveActionRef = useRef<NavigationAction | null>(null);
-  const [isCapturing, setIsCapturing] = useState(false);
   /** True while a slider is dragging — marks dirty without re-rendering every frame. */
   const [sliderLive, setSliderLive] = useState(false);
 
@@ -364,16 +363,11 @@ export function QuoteCardEditScreen() {
   const onSharePress = useCallback(async () => {
     try {
       if (!previewRef.current) return;
-      setIsCapturing(true);
-      // Let chrome (dash / badge / watermark) unmount before capture.
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
-      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
       const base64 = await captureRef(previewRef, {
         format: 'jpg',
         quality: 0.92,
         result: 'base64',
       });
-      setIsCapturing(false);
       if (!base64) return;
       const didShare = await shareQuoteImage(base64, quoteId ?? 'edit');
       if (!didShare) return;
@@ -386,7 +380,6 @@ export function QuoteCardEditScreen() {
       }
       void logPostEditShared(editAnalytics());
     } catch (e: unknown) {
-      setIsCapturing(false);
       const message = e instanceof Error ? e.message : '';
       if (message.includes('User did not share')) return;
       showToast(strings.actions.shareFailed);
@@ -930,7 +923,6 @@ export function QuoteCardEditScreen() {
           borderColor={borderColor}
           borderWidthPx={present.borderWidthPx}
           cornerRadiusPercent={present.cornerRadiusPercent}
-          isCapturing={isCapturing}
           isTextEditing={isTextEditing}
           showWatermark={showWatermark}
           onEditTextPress={handleEditTextPress}

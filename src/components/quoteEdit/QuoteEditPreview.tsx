@@ -45,7 +45,6 @@ type QuoteEditPreviewProps = {
   borderColor: string;
   borderWidthPx: number;
   cornerRadiusPercent: number;
-  isCapturing: boolean;
   isTextEditing: boolean;
   showWatermark: boolean;
   onEditTextPress: () => void;
@@ -71,7 +70,6 @@ export const QuoteEditPreview = memo(
       borderColor,
       borderWidthPx: committedBorderWidthPx,
       cornerRadiusPercent: committedCornerPercent,
-      isCapturing,
       isTextEditing,
       showWatermark,
       onEditTextPress,
@@ -120,7 +118,6 @@ export const QuoteEditPreview = memo(
     const bgFillRadius = Math.max(0, cornerRadius - borderWidthPx);
     const showDashedBorder =
       !useSolidQuoteBoxBorder &&
-      !isCapturing &&
       quoteBoxSize.width > 0 &&
       quoteBoxSize.height > 0;
 
@@ -138,152 +135,171 @@ export const QuoteEditPreview = memo(
       setQuoteBoxSize({ width, height });
     }, []);
 
+    // `chrome` = the dashed border / pencil badge / watermark shown while
+    // editing. The visible card always renders it; the export clone below
+    // never does, so the shared image is clean without ever toggling the
+    // on-screen chrome (which caused a visible blink).
+    const renderCard = (chrome: boolean) => (
+      <View
+        style={[
+          styles.previewCard,
+          {
+            backgroundColor:
+              appliedBackground.kind === 'color'
+                ? appliedBackground.color
+                : undefined,
+            borderColor,
+            borderWidth: borderWidthPx,
+            borderRadius: cornerRadius,
+          },
+        ]}>
+        {appliedBackground.kind === 'gradient' ? (
+          <LinearGradient
+            colors={[...appliedBackground.preset.colors]}
+            start={appliedBackground.preset.start}
+            end={appliedBackground.preset.end}
+            style={[styles.bgFill, { borderRadius: bgFillRadius }]}
+          />
+        ) : null}
+        {appliedBackground.kind === 'image' ? (
+          <Image
+            source={appliedBackground.preset.source}
+            resizeMode="cover"
+            style={[styles.bgFill, { borderRadius: bgFillRadius }]}
+          />
+        ) : null}
+        <View pointerEvents="none" style={styles.decorLarge} />
+        <View pointerEvents="none" style={styles.decorSmall} />
+
+        <View style={styles.quoteContent}>
+          <View
+            style={styles.quoteBoxOuter}
+            onLayout={chrome ? onQuoteBoxLayout : undefined}>
+            <View
+              style={[
+                styles.quoteBox,
+                {
+                  borderRadius: quoteBoxCornerRadius,
+                  borderWidth: solidBorderWidth,
+                  borderColor: quoteBoxBorderColor,
+                  // Visible so Anek Gujarati matras that paint above the
+                  // first baseline aren't clipped by the rounded box.
+                  overflow: 'visible',
+                },
+              ]}>
+              {quoteBoxBackground?.kind === 'color' ? (
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.quoteBoxFill,
+                    {
+                      backgroundColor: quoteBoxBackground.color,
+                      borderRadius: quoteBoxInnerRadius,
+                    },
+                  ]}
+                />
+              ) : null}
+              {chrome && showDashedBorder ? (
+                <Svg
+                  pointerEvents="none"
+                  style={styles.quoteBoxDash}
+                  width={quoteBoxSize.width}
+                  height={quoteBoxSize.height}
+                  viewBox={`0 0 ${quoteBoxSize.width} ${quoteBoxSize.height}`}>
+                  <Rect
+                    x={dashInset}
+                    y={dashInset}
+                    width={Math.max(0, quoteBoxSize.width - dashInset * 2)}
+                    height={Math.max(0, quoteBoxSize.height - dashInset * 2)}
+                    rx={Math.max(0, quoteBoxCornerRadius - dashInset)}
+                    ry={Math.max(0, quoteBoxCornerRadius - dashInset)}
+                    fill="none"
+                    stroke={layout.quoteBoxBorderColor}
+                    strokeWidth={dashStrokeWidth}
+                    strokeDasharray={`${layout.quoteBoxDash} ${layout.quoteBoxDashGap}`}
+                  />
+                </Svg>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={strings.quoteEdit.editText}
+                accessibilityState={{ selected: isTextEditing }}
+                onPress={onEditTextPress}
+                style={[
+                  styles.quoteTextHit,
+                  textAlign === 'left' && styles.quoteTextHitLeft,
+                  textAlign === 'right' && styles.quoteTextHitRight,
+                ]}>
+                <Text
+                  style={[
+                    styles.quoteText,
+                    isBold ? styles.quoteTextBold : styles.quoteTextRegular,
+                    {
+                      color: textColor,
+                      fontSize: fontSizePx,
+                      // Anek Gujarati matras paint above the em box; Android
+                      // clips glyphs to lineHeight, so add headroom on top of
+                      // the user-controlled spacing (keeps slider feel, stops cuts).
+                      lineHeight: lineHeightPx + Math.ceil(fontSizePx * 0.3),
+                      textAlign,
+                    },
+                  ]}>
+                  {quoteText}
+                </Text>
+              </Pressable>
+            </View>
+            {chrome ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={strings.quoteEdit.editText}
+                accessibilityState={{ selected: isTextEditing }}
+                hitSlop={8}
+                onPress={onEditTextPress}
+                style={styles.quoteEditBadge}>
+                <EditTextBadgeIcon size={layout.quoteEditBadgeSize} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+
+        {chrome && showWatermark ? (
+          <View style={styles.watermark}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={strings.quoteEdit.removeWatermark}
+              hitSlop={6}
+              onPress={onHideWatermark}
+              style={styles.watermarkDismiss}>
+              <WatermarkDismissIcon size={layout.watermarkDismissSize} />
+            </Pressable>
+            <HeaderLogoIcon
+              width={layout.watermarkLogoWidth}
+              height={layout.watermarkLogoHeight}
+            />
+            <Text style={styles.watermarkLabel}>
+              {strings.quoteEdit.watermarkLabel}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+
     return (
-      <View style={styles.previewWrap} onLayout={onLayout}>
+      <>
+        <View style={styles.previewWrap} onLayout={onLayout}>
+          {renderCard(true)}
+        </View>
+        {/* Off-screen clone with no edit chrome — this is what gets
+            captured for sharing, so the visible card never has to hide
+            its chrome (and blink it back) around a screenshot. */}
         <View
           ref={ref}
           collapsable={false}
-          style={[
-            styles.previewCard,
-            {
-              backgroundColor:
-                appliedBackground.kind === 'color'
-                  ? appliedBackground.color
-                  : undefined,
-              borderColor,
-              borderWidth: borderWidthPx,
-              borderRadius: cornerRadius,
-            },
-          ]}>
-          {appliedBackground.kind === 'gradient' ? (
-            <LinearGradient
-              colors={[...appliedBackground.preset.colors]}
-              start={appliedBackground.preset.start}
-              end={appliedBackground.preset.end}
-              style={[styles.bgFill, { borderRadius: bgFillRadius }]}
-            />
-          ) : null}
-          {appliedBackground.kind === 'image' ? (
-            <Image
-              source={appliedBackground.preset.source}
-              resizeMode="cover"
-              style={[styles.bgFill, { borderRadius: bgFillRadius }]}
-            />
-          ) : null}
-          <View pointerEvents="none" style={styles.decorLarge} />
-          <View pointerEvents="none" style={styles.decorSmall} />
-
-          <View style={styles.quoteContent}>
-            <View style={styles.quoteBoxOuter} onLayout={onQuoteBoxLayout}>
-              <View
-                style={[
-                  styles.quoteBox,
-                  {
-                    borderRadius: quoteBoxCornerRadius,
-                    borderWidth: solidBorderWidth,
-                    borderColor: quoteBoxBorderColor,
-                    // Visible so Anek Gujarati matras that paint above the
-                    // first baseline aren't clipped by the rounded box.
-                    overflow: 'visible',
-                  },
-                ]}>
-                {quoteBoxBackground?.kind === 'color' ? (
-                  <View
-                    pointerEvents="none"
-                    style={[
-                      styles.quoteBoxFill,
-                      {
-                        backgroundColor: quoteBoxBackground.color,
-                        borderRadius: quoteBoxInnerRadius,
-                      },
-                    ]}
-                  />
-                ) : null}
-                {showDashedBorder ? (
-                  <Svg
-                    pointerEvents="none"
-                    style={styles.quoteBoxDash}
-                    width={quoteBoxSize.width}
-                    height={quoteBoxSize.height}
-                    viewBox={`0 0 ${quoteBoxSize.width} ${quoteBoxSize.height}`}>
-                    <Rect
-                      x={dashInset}
-                      y={dashInset}
-                      width={Math.max(0, quoteBoxSize.width - dashInset * 2)}
-                      height={Math.max(0, quoteBoxSize.height - dashInset * 2)}
-                      rx={Math.max(0, quoteBoxCornerRadius - dashInset)}
-                      ry={Math.max(0, quoteBoxCornerRadius - dashInset)}
-                      fill="none"
-                      stroke={layout.quoteBoxBorderColor}
-                      strokeWidth={dashStrokeWidth}
-                      strokeDasharray={`${layout.quoteBoxDash} ${layout.quoteBoxDashGap}`}
-                    />
-                  </Svg>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={strings.quoteEdit.editText}
-                  accessibilityState={{ selected: isTextEditing }}
-                  onPress={onEditTextPress}
-                  style={[
-                    styles.quoteTextHit,
-                    textAlign === 'left' && styles.quoteTextHitLeft,
-                    textAlign === 'right' && styles.quoteTextHitRight,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.quoteText,
-                      isBold ? styles.quoteTextBold : styles.quoteTextRegular,
-                      {
-                        color: textColor,
-                        fontSize: fontSizePx,
-                        // Anek Gujarati matras paint above the em box; Android
-                        // clips glyphs to lineHeight, so add headroom on top of
-                        // the user-controlled spacing (keeps slider feel, stops cuts).
-                        lineHeight:
-                          lineHeightPx + Math.ceil(fontSizePx * 0.3),
-                        textAlign,
-                      },
-                    ]}>
-                    {quoteText}
-                  </Text>
-                </Pressable>
-              </View>
-              {!isCapturing ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={strings.quoteEdit.editText}
-                  accessibilityState={{ selected: isTextEditing }}
-                  hitSlop={8}
-                  onPress={onEditTextPress}
-                  style={styles.quoteEditBadge}>
-                  <EditTextBadgeIcon size={layout.quoteEditBadgeSize} />
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-
-          {showWatermark && !isCapturing ? (
-            <View style={styles.watermark}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={strings.quoteEdit.removeWatermark}
-                hitSlop={6}
-                onPress={onHideWatermark}
-                style={styles.watermarkDismiss}>
-                <WatermarkDismissIcon size={layout.watermarkDismissSize} />
-              </Pressable>
-              <HeaderLogoIcon
-                width={layout.watermarkLogoWidth}
-                height={layout.watermarkLogoHeight}
-              />
-              <Text style={styles.watermarkLabel}>
-                {strings.quoteEdit.watermarkLabel}
-              </Text>
-            </View>
-          ) : null}
+          pointerEvents="none"
+          style={[styles.previewWrap, styles.captureClone]}>
+          {renderCard(false)}
         </View>
-      </View>
+      </>
     );
   }),
 );
@@ -295,6 +311,11 @@ function createPreviewStyles(theme: ReturnType<typeof useTheme>['theme']) {
     previewWrap: {
       width: '100%',
       height: theme.components.homePopularQuote.cardHeight,
+    },
+    captureClone: {
+      position: 'absolute',
+      top: -10000,
+      left: 0,
     },
     previewCard: {
       flex: 1,
